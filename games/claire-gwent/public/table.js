@@ -132,6 +132,27 @@ function showDiscard(owner,cards){
   }
   $('pileDialog').showModal();
 }
+function leaderPortrait(leader){
+  const img=el('img',null,'leaderPortrait');
+  img.src=leader.art;img.alt='';
+  return img;
+}
+function showLeader(id){
+  const {leader,faction}=state.players[id], panel=$('leaderDetails');
+  const title=el('h2',leader.name);title.id='leaderTitle';
+  panel.replaceChildren(leaderPortrait(leader),title,el('p',faction.name+' · '+(leader.exhausted?'Exhausted':'Ready'),'meta'),
+    el('h3',leader.ability),el('p',leader.description),el('p',faction.passive+' · '+faction.description,'meta'));
+  if(id==='you'){
+    const options=state.legal.filter(a=>a.leader);
+    if(!options.length || busy){
+      const unavailable=button(panel,leader.exhausted?'Already activated':'Activation unavailable',()=>{});
+      unavailable.disabled=true;
+    }else for(const action of options)button(panel,action.target?'Play '+action.target:'Activate leader',()=>{
+      $('leaderDialog').close();play(action.id);
+    },true);
+  }
+  $('leaderDialog').showModal();
+}
 function side(id){
   const p=state.players[id], active=state.phase==='play'&&state.turn===id;
   const section=el('section',null,'side'+(active?' active':''));
@@ -155,9 +176,18 @@ function side(id){
   head.append(el('h3',owner),gems,el('small',wins+(wins===1?' win':' wins'),'wins'),
     el('strong','Hand '+p.handCount,'handStat'),deck,discard,
     el('span',p.passed?'Passed':active?(id==='you'?'Your turn':'Claire’s turn'):'','badge'),score);
+  const command=el('button',null,'leaderRail');
+  command.dataset.leader=id;
+  command.classList.toggle('spent',p.leader.exhausted);
+  command.setAttribute('aria-label',owner+' · '+p.faction.name+' · '+p.leader.name+' · '+(p.leader.exhausted?'Exhausted':'Ready'));
+  command.append(leaderPortrait(p.leader),el('span',p.leader.name.replace('The ','')),el('small',p.leader.exhausted?'Exhausted':'Ready'));
+  command.onclick=()=>showLeader(id);
+  command.title=command.getAttribute('aria-label');
+  const identity=head.querySelector('h3');identity.append(el('small',p.faction.name,'factionName'));
+  head.insertBefore(command,identity.nextSibling);
   section.append(head);
   for(const row of id==='you'?rows:[...rows].reverse()){
-    const wet=state.weather.includes(row),horn=p.horns.includes(row);
+    const wet=state.weather.includes(row),horn=p.horns.includes(row)||(row==='siege'&&p.siegeBoost);
     const line=el('div',null,'row'+(wet?' weather':'')+(horn?' horn':''));
     line.dataset.row=id+'-'+row;
     function dropOptions(){return dragging&&!busy?legalFor(dragging).filter(a=>rowFor(dragging,a)===line.dataset.row):[];}
@@ -170,7 +200,7 @@ function side(id){
       else play(options[0].id);
     };
     const title=el('div',rowIcons[row]+' '+row,'rowlabel');
-    title.append(el('small',[wet?'Weather':'',horn?'Horn ×2':''].filter(Boolean).join(' · ')));
+    title.append(el('small',[wet?'Weather':'',horn?(row==='siege'&&p.siegeBoost?'Leader ×2':'Horn ×2'):''].filter(Boolean).join(' · ')));
     const lane=el('div',null,'lane');
     lane.style.setProperty('--n',Math.max(1,p.board[row].length));
     lane.append(...p.board[row].map(c=>face(c)));
@@ -281,6 +311,10 @@ function animateDiff(previous,old){
     ghost(pane,n.getBoundingClientRect(),[{boxShadow:'inset 0 0 28px '+color},{boxShadow:'inset 0 0 0 transparent'}]);
   }
   for(const id of ['you','claire']){
+    const rail=document.querySelector('[data-leader="'+id+'"]');
+    if(state.players[id].leader.exhausted!==previous.players[id].leader.exhausted)flash(rail,'#ffe09c');
+    if(previous.phase==='play' && state.phase==='roundEnd' && state.roundResult?.bonus?.side===id && state.roundResult.bonus.count)
+      flash(rail.closest('.boardhead').querySelector('.handStat'),'#a3e6df');
     if(id==='claire' && state.players.claire.deckCount<previous.players.claire.deckCount){
       flash(document.querySelector('.side .back'),'#ead198');
     }
@@ -332,8 +366,23 @@ async function download(){
 }
 $('export').onclick=download;$('finalExport').onclick=download;
 $('new').onclick=()=>$('setup').showModal();
-$('start').onclick=()=>{$('setup').close();run('/api/new',{mode:$('drawMode').value});};
+$('start').onclick=()=>{$('setup').close();run('/api/new',{mode:$('drawMode').value,leaders:{you:document.querySelector('[name=commander]:checked').value,claire:$('opponentLeader').value}});};
 $('concede').onclick=()=>{if(confirm('Concede this match to Claire? This ends the entire match.'))run('/api/concede');};
 $('chatForm').onsubmit=e=>{e.preventDefault();if($('chat').value.trim())run('/api/chat',{chat:$('chat').value},false);};
 selectTab('conversation');
-const saved=sessionStorage.getItem('claireMatch');if(saved)run('/api/state',{id:saved});else run('/api/new');
+async function initialize(){
+  const catalog=await (await fetch('/api/catalog')).json();
+  const faction=catalog.factions.northern;
+  $('factionRule').textContent=faction.name+' · '+faction.passive+' — '+faction.description;
+  for(const id of faction.leaders){
+    const leader=catalog.leaders[id], label=el('label',null,'leaderChoice');
+    const radio=el('input');radio.type='radio';radio.name='commander';radio.value=id;radio.checked=id===faction.leaders[0];
+    label.append(radio,leaderPortrait(leader),el('strong',leader.name),el('b',leader.ability),el('span',leader.description));
+    $('leaderChoices').append(label);
+    $('opponentLeader').add(new Option(leader.name,id));
+  }
+  const saved=sessionStorage.getItem('claireMatch');
+  if(saved)await run('/api/state',{id:saved});
+  if(!state)$('setup').showModal();
+}
+initialize().catch(()=>{$('error').textContent='Could not load the leader roster. Reload to retry.';});

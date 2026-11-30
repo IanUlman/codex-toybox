@@ -1,3 +1,4 @@
+import {factions, leaders, selectLeader} from './factions.mjs';
 import { randomUUID } from 'node:crypto';
 export const ROWS=['melee','ranged','siege'];
 const unit=(name,row,power,ability='')=>({name,row,power,ability,kind:'unit'});
@@ -6,18 +7,52 @@ const roster=[unit('Vanguard','melee',4,'bond'),unit('Vanguard','melee',4,'bond'
 const enemy=p=>p==='you'?'claire':'you';
 function shuffle(a,rng=Math.random){for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 const board=()=>Object.fromEntries(ROWS.map(r=>[r,[]]));
-function player(side,rng){const deck=shuffle(roster.map((c,i)=>({...c,id:`${side}-${i}`})),rng);return {hand:deck.splice(0,10),deck,discard:[],board:board(),horns:{},passed:false,gems:2};}
-export function createGame(rng=Math.random,mode='variant'){if(!['classic','variant'].includes(mode))throw Error('Unknown draw mode');const starter=rng()<.5?'you':'claire';return {id:randomUUID(),mode,version:0,round:1,phase:'mulligan',turn:starter,starter,players:{you:player('you',rng),claire:player('claire',rng)},weather:{},events:[],history:[],chat:[],result:null,roundResult:null};}
+function player(side,rng,choice){const deck=shuffle(roster.map((c,i)=>({...c,id:`${side}-${i}`})),rng);return {faction:"northern",leader:selectLeader(choice,"northern",rng),exhausted:false,siegeBoost:false,hand:deck.splice(0,10),deck,discard:[],board:board(),horns:{},passed:false,gems:2};}
+export function createGame(rng=Math.random,mode='variant',choices={}){if(!['classic','variant'].includes(mode))throw Error('Unknown draw mode');const starter=rng()<.5?'you':'claire';return {id:randomUUID(),mode,version:0,round:1,phase:'mulligan',turn:starter,starter,players:{you:player('you',rng,choices.you??'marshal'),claire:player('claire',rng,choices.claire??'random')},weather:{},events:[],history:[factions.northern.name+' · Momentum: '+factions.northern.description],chat:[],result:null,roundResult:null};}
 export function mulligan(g,side,ids){if(g.phase!=='mulligan'||g.players[side].mulliganDone)throw Error('Mulligan unavailable');const p=g.players[side];if(!Array.isArray(ids)||ids.length>2||new Set(ids).size!==ids.length||ids.some(id=>!p.hand.some(c=>c.id===id)))throw Error('Invalid redraw');const removed=ids.map(id=>p.hand.splice(p.hand.findIndex(c=>c.id===id),1)[0]);p.hand.push(...p.deck.splice(0,removed.length));p.deck.push(...removed);shuffle(p.deck);p.mulliganDone=true;g.history.push(`${side} redraws ${ids.length} card(s).`);g.version++;if(Object.values(g.players).every(x=>x.mulliganDone))g.phase='play';}
-export function strengths(g,side,row){const p=g.players[side],cards=p.board[row];return cards.map(c=>{if(c.kind!=='unit')return 0;if(c.ability==='hero')return c.power;let n=g.weather[row]?1:c.power;if(c.ability==='bond')n*=cards.filter(x=>x.name===c.name&&x.ability==='bond').length;n+=cards.filter(x=>x.id!==c.id&&x.ability==='morale').length;if(p.horns[row])n*=2;return n;});}
+export function strengths(g,side,row){const p=g.players[side],cards=p.board[row];return cards.map(c=>{if(c.kind!=='unit')return 0;if(c.ability==='hero')return c.power;let n=g.weather[row]?1:c.power;if(c.ability==='bond')n*=cards.filter(x=>x.name===c.name&&x.ability==='bond').length;n+=cards.filter(x=>x.id!==c.id&&x.ability==='morale').length;if(p.horns[row] || (row==='siege' && p.siegeBoost))n*=2;return n;});}
 export function scores(g,side){const rows=Object.fromEntries(ROWS.map(r=>[r,strengths(g,side,r).reduce((a,b)=>a+b,0)]));return {...rows,total:Object.values(rows).reduce((a,b)=>a+b,0)};}
 function reviveTargets(p){return p.discard.filter(c=>c.kind==='unit'&&c.ability!=='hero'&&c.ability!=='medic');} // no chained medics in v1
-export function legal(g,side){if(g.phase!=='play'||g.turn!==side||g.players[side].passed)return [];const p=g.players[side];let a=[{id:'pass',label:'Pass for this round'}];for(const c of p.hand){const add=(target,label)=>a.push({id:c.id+(target?':'+target:''),card:c.id,target,label});if(c.kind==='unit'){if(c.ability==='medic'&&reviveTargets(p).length){for(const t of reviveTargets(p))add(t.id,`${c.name}: revive ${t.name}`);}else add(null,`Play ${c.name} (${c.power})`);}else if(c.ability==='decoy'){for(const r of ROWS)for(const t of p.board[r])if(t.kind==='unit'&&t.ability!=='hero')add(t.id,`Decoy: retrieve ${t.name}`);}else if(c.ability==='horn'){for(const r of ROWS)if(!p.horns[r])add(r,`Horn: ${r}`);}else add(null,`Play ${c.name}`);}return a;}
+function leaderActions(g,p){
+  if(p.exhausted)return [];
+  const ability=leaders[p.leader].ability;
+  function action(target){
+    return {id:'leader'+(target?':'+target:''),leader:p.leader,target,label:ability+(target?' — play '+target:'')};
+  }
+  if(p.leader==='marshal')return Object.keys(g.weather).length?[action(null)]:[];
+  if(p.leader==='siegemaster')return p.horns.siege?[]:[action(null)];
+  return ['Frost','Fog','Rain'].filter(name=>p.deck.some(c=>c.name===name)).map(action);
+}
+function clearWeather(g){
+  for(const cards of Object.values(g.weather))for(const {playedBy,...card} of cards)
+    g.players[playedBy].discard.push(card);
+  g.weather={};
+}
+function activate(g,side,action){
+  const p=g.players[side];
+  p.exhausted=true;
+  if(p.leader==='marshal')clearWeather(g);
+  if(p.leader==='siegemaster')p.siegeBoost=true;
+  if(p.leader==='magister'){
+    const index=p.deck.findIndex(c=>c.name===action.target);
+    place(g,side,p.deck.splice(index,1)[0]);
+  }
+}
+export function legal(g,side){if(g.phase!=='play'||g.turn!==side||g.players[side].passed)return [];const p=g.players[side];let a=[{id:'pass',label:'Pass for this round'},...leaderActions(g,p)];for(const c of p.hand){const add=(target,label)=>a.push({id:c.id+(target?':'+target:''),card:c.id,target,label});if(c.kind==='unit'){if(c.ability==='medic'&&reviveTargets(p).length){for(const t of reviveTargets(p))add(t.id,`${c.name}: revive ${t.name}`);}else add(null,`Play ${c.name} (${c.power})`);}else if(c.ability==='decoy'){for(const r of ROWS)for(const t of p.board[r])if(t.kind==='unit'&&t.ability!=='hero')add(t.id,`Decoy: retrieve ${t.name}`);}else if(c.ability==='horn'){for(const r of ROWS)if(!p.horns[r] && !(r==='siege' && p.siegeBoost))add(r,`Horn: ${r}`);}else add(null,`Play ${c.name}`);}return a;}
 function place(g,side,c,target){const p=g.players[side],opp=g.players[enemy(side)];if(c.kind==='unit'){const dest=c.ability==='spy'?opp:p;dest.board[c.row].push(c);if(c.ability==='spy')p.hand.push(...p.deck.splice(0,2));if(c.ability==='medic'&&target){const t=p.discard.splice(p.discard.findIndex(x=>x.id===target),1)[0];place(g,side,t,null);}return;}
-if(c.ability==='decoy'){for(const r of ROWS){const i=p.board[r].findIndex(x=>x.id===target);if(i>=0){p.hand.push(p.board[r][i]);p.board[r][i]=c;return;}}}if(c.ability==='horn'){p.horns[target]=c;return;}if(c.ability==='weather'){(g.weather[c.row]??=[]).push({...c,playedBy:side});return;}if(c.ability==='clear'){for(const list of Object.values(g.weather))for(const w of list){const {playedBy,...card}=w;g.players[playedBy].discard.push(card);}g.weather={};}if(c.ability==='scorch'){const entries=[];for(const s of ['you','claire'])for(const r of ROWS){const values=strengths(g,s,r);g.players[s].board[r].forEach((card,i)=>{if(card.kind==='unit'&&card.ability!=='hero')entries.push({s,r,card,value:values[i]});});}const max=Math.max(-Infinity,...entries.map(x=>x.value));for(const x of entries.filter(x=>x.value===max)){const owner=g.players[x.s];owner.board[x.r]=owner.board[x.r].filter(t=>t.id!==x.card.id);owner.discard.push(x.card);}}p.discard.push(c);}
-function finish(g){const you=scores(g,'you').total,claire=scores(g,'claire').total;const winner=you===claire?'draw':you>claire?'you':'claire';if(winner!=='you')g.players.you.gems--;if(winner!=='claire')g.players.claire.gems--;g.roundResult={you,claire,winner};g.history.push(`Round ${g.round}: ${you}–${claire}; ${winner}.`);if(g.players.you.gems===0||g.players.claire.gems===0){g.phase='finished';g.result=g.players.you.gems===g.players.claire.gems?'draw':g.players.you.gems>g.players.claire.gems?'you':'claire';}else g.phase='roundEnd';}
-export function act(g,side,id){const a=legal(g,side).find(x=>x.id===id);if(!a)throw Error('Illegal or stale move');const p=g.players[side],opp=g.players[enemy(side)];if(id==='pass')p.passed=true;else{const c=p.hand.splice(p.hand.findIndex(x=>x.id===a.card),1)[0];place(g,side,c,a.target);}g.history.push(`${side}: ${a.label}`);g.version++;if(p.passed&&opp.passed)finish(g);else g.turn=opp.passed?side:enemy(side);}
-export function nextRound(g){if(g.phase!=='roundEnd')throw Error('No round to advance');for(const p of Object.values(g.players)){for(const r of ROWS)p.discard.push(...p.board[r]);p.discard.push(...Object.values(p.horns));p.board=board();p.horns={};p.passed=false;}for(const list of Object.values(g.weather))for(const w of list){const {playedBy,...card}=w;g.players[playedBy].discard.push(card);}g.weather={};g.starter=g.roundResult.winner==='draw'?enemy(g.starter):g.roundResult.winner;g.turn=g.starter;g.round++;g.roundResult=null;g.phase='play';g.version++;
+if(c.ability==='decoy'){for(const r of ROWS){const i=p.board[r].findIndex(x=>x.id===target);if(i>=0){p.hand.push(p.board[r][i]);p.board[r][i]=c;return;}}}if(c.ability==='horn'){p.horns[target]=c;return;}if(c.ability==='weather'){(g.weather[c.row]??=[]).push({...c,playedBy:side});return;}if(c.ability==='clear'){clearWeather(g);}if(c.ability==='scorch'){const entries=[];for(const s of ['you','claire'])for(const r of ROWS){const values=strengths(g,s,r);g.players[s].board[r].forEach((card,i)=>{if(card.kind==='unit'&&card.ability!=='hero')entries.push({s,r,card,value:values[i]});});}const max=Math.max(-Infinity,...entries.map(x=>x.value));for(const x of entries.filter(x=>x.value===max)){const owner=g.players[x.s];owner.board[x.r]=owner.board[x.r].filter(t=>t.id!==x.card.id);owner.discard.push(x.card);}}p.discard.push(c);}
+function finish(g){const you=scores(g,'you').total,claire=scores(g,'claire').total;const winner=you===claire?'draw':you>claire?'you':'claire';if(winner!=='you')g.players.you.gems--;if(winner!=='claire')g.players.claire.gems--;g.roundResult={you,claire,winner};g.history.push(`Round ${g.round}: ${you}–${claire}; ${winner}.`);if(g.players.you.gems===0||g.players.claire.gems===0){g.phase='finished';g.result=g.players.you.gems===g.players.claire.gems?'draw':g.players.you.gems>g.players.claire.gems?'you':'claire';}else {
+  g.phase='roundEnd';
+  if(winner!=='draw'){
+    const p=g.players[winner], faction=factions[p.faction];
+    const drawn=p.deck.splice(0,faction.winDraw);
+    p.hand.push(...drawn);
+    g.roundResult.bonus={side:winner,ability:faction.passive,count:drawn.length};
+    g.history.push(winner+' · '+faction.passive+': drew '+drawn.length+' card(s).');
+  }
+}}
+export function act(g,side,id){const a=legal(g,side).find(x=>x.id===id);if(!a)throw Error('Illegal or stale move');const p=g.players[side],opp=g.players[enemy(side)];if(id==='pass')p.passed=true;else if(a.leader)activate(g,side,a);else{const c=p.hand.splice(p.hand.findIndex(x=>x.id===a.card),1)[0];place(g,side,c,a.target);}g.history.push(`${side}: ${a.label}`);g.version++;if(p.passed&&opp.passed)finish(g);else g.turn=opp.passed?side:enemy(side);}
+export function nextRound(g){if(g.phase!=='roundEnd')throw Error('No round to advance');for(const p of Object.values(g.players)){for(const r of ROWS)p.discard.push(...p.board[r]);p.discard.push(...Object.values(p.horns));p.board=board();p.horns={};p.siegeBoost=false;p.passed=false;}clearWeather(g);g.starter=g.roundResult.winner==='draw'?enemy(g.starter):g.roundResult.winner;g.turn=g.starter;g.round++;g.roundResult=null;g.phase='play';g.version++;
   const draws={};
   if(g.mode==='variant' && [2,3].includes(g.round)){
     for(const [side,p] of Object.entries(g.players)){
@@ -34,4 +69,4 @@ export function concede(g){
   g.phase='finished';g.result='claire';g.conceded=true;g.version++;
   g.history.push('Ian concedes the match. Claire wins.');
 }
-export function view(g,side){const playerView=s=>{const p=g.players[s];return {gems:p.gems,passed:p.passed,handCount:p.hand.length,deckCount:p.deck.length,...(s===side?{hand:p.hand,mulliganDone:!!p.mulliganDone}:{}),discard:p.discard,board:Object.fromEntries(ROWS.map(r=>[r,p.board[r].map((c,i)=>({...c,effective:strengths(g,s,r)[i]}))])),horns:Object.keys(p.horns),scores:scores(g,s)};};return {id:g.id,mode:g.mode,conceded:!!g.conceded,version:g.version,round:g.round,phase:g.phase,turn:g.turn,starter:g.starter,weather:Object.keys(g.weather),players:{you:playerView('you'),claire:playerView('claire')},legal:legal(g,side),history:g.history.slice(-24),chat:g.chat.slice(-30),result:g.result,roundResult:g.roundResult};}
+export function view(g,side){const playerView=s=>{const p=g.players[s];return {faction:factions[p.faction],leader:{id:p.leader,...leaders[p.leader],exhausted:p.exhausted},siegeBoost:p.siegeBoost,gems:p.gems,passed:p.passed,handCount:p.hand.length,deckCount:p.deck.length,...(s===side?{hand:p.hand,mulliganDone:!!p.mulliganDone}:{}),discard:p.discard,board:Object.fromEntries(ROWS.map(r=>[r,p.board[r].map((c,i)=>({...c,effective:strengths(g,s,r)[i]}))])),horns:Object.keys(p.horns),scores:scores(g,s)};};return {id:g.id,mode:g.mode,conceded:!!g.conceded,version:g.version,round:g.round,phase:g.phase,turn:g.turn,starter:g.starter,weather:Object.keys(g.weather),players:{you:playerView('you'),claire:playerView('claire')},legal:legal(g,side),history:g.history.slice(-24),chat:g.chat.slice(-30),result:g.result,roundResult:g.roundResult};}

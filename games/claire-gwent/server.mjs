@@ -1,3 +1,4 @@
+import {leaders,factions} from './factions.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createGame,mulligan,act,nextRound,concede,view} from './engine.mjs';
@@ -39,9 +40,10 @@ function roundResults(g) {
 function snapshot(g){return {...view(g,'you'),rounds:roundResults(g),apiConfigured:!!key,model};}
 const assets = new Map([['/','index.html'],['/table.css','table.css'],['/table.js','table.js'],
   ['/claire.webp','claire.webp'],['/folio.webp','folio.webp'],['/valley.webp','valley.webp']]);
+for(const {art} of Object.values(leaders))assets.set('/'+art,art);
 const types = {html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',webp:'image/webp'};
 
-const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/health')return reply(res,200,{app:'claire-gwent'});if(req.method==='GET' && assets.has(url.pathname)){
+const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/api/catalog')return reply(res,200,{leaders,factions});if(req.method==='GET'&&url.pathname==='/health')return reply(res,200,{app:'claire-gwent'});if(req.method==='GET' && assets.has(url.pathname)){
   const file=assets.get(url.pathname);
   const bytes=await readFile(new URL(file,dir));
   res.writeHead(200,{'Content-Type':types[file.split('.').pop()]});return res.end(bytes);
@@ -56,7 +58,7 @@ for(const [id,match] of games){
 }
 if(url.pathname==='/api/new'){
   if(games.size>=128)return reply(res,429,{error:'Match limit reached. Try again after idle matches expire.'});
-  const g=createGame(Math.random,data.mode);record(g,'start',{...outcome(g),mode:g.mode});g.lastAccess=now;games.set(g.id,g);return reply(res,200,snapshot(g));}const g=games.get(data.id);if(!g)return reply(res,404,{error:'Game expired. Start another.'});g.lastAccess=now;if(url.pathname==='/api/transcript'){
+  const g=createGame(Math.random,data.mode,data.leaders);record(g,'start',{...outcome(g),mode:g.mode,faction:factions.northern,leaders:Object.fromEntries(Object.entries(g.players).map(([side,p])=>[side,p.leader]))});g.lastAccess=now;games.set(g.id,g);return reply(res,200,snapshot(g));}const g=games.get(data.id);if(!g)return reply(res,404,{error:'Game expired. Start another.'});g.lastAccess=now;if(url.pathname==='/api/transcript'){
   if(g.busy || (data.version !== undefined && data.version !== g.version))return reply(res,409,{error:'The table is changing. Export again after this turn.'});
   return reply(res,200,{game:'Gwent Against Claire',complete:g.phase==='finished',mode:g.mode,version:g.version,
     exportedAt:new Date().toISOString(),status:outcome(g),rounds:roundResults(g),events:g.events});
@@ -69,7 +71,8 @@ case '/api/claire': {
   const draft = structuredClone(g);
   if (opening) redraw(draft, 'claire', decision.redraw);
   else move(draft, 'claire', decision.move_id);
-  const speech = publicSpeech(decision, g.players.claire.hand, draft);
+  const privateNames=[...g.players.claire.hand,...view(g,'claire').legal.filter(a=>a.leader && a.target).map(a=>({name:a.target}))];
+  const speech = publicSpeech(decision, privateNames, draft);
   draft.plan = decision.plan;
   say(draft, 'claire', speech);
   Object.assign(g, draft);
@@ -101,6 +104,7 @@ case '/api/chat': {
 default:throw Error('Unknown action');}
 if(!g.conceded && beforePhase==='play' && g.roundResult){
   record(g,'round-result',{...g.roundResult});
+  if(g.roundResult.bonus)record(g,'faction-draw',g.roundResult.bonus);
   if(g.phase==='finished')record(g,'match-result',outcome(g));
 }
 return reply(res,200,snapshot(g));}catch(e){return reply(res,400,{error:e.message,state:snapshot(g)});}finally{g.busy=false;}}catch(e){return reply(res,400,{error:e.message});}});

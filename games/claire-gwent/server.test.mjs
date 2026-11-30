@@ -100,13 +100,30 @@ test('a unified opening publishes one move and dialogue and exports only public 
   assert.equal(complete.events.filter(e=>e.kind==='move').length,4);
 
   assert.deepEqual(complete.events.find(e=>e.kind==='round-start').draws,{you:2,claire:2});
-  const classic=await post('new',{mode:'classic'});
+  // The fixture passes, so Ian can always take these turns in either opening order.
+  let match=await post('new',{leaders:{you:'siegemaster',claire:'marshal'}});
+  const step=async(route,body={})=>{match=await post(route,{id:match.id,version:match.version,...body});};
+  await step('mulligan',{ids:[]});await step('claire');
+  if(match.turn==='claire')await step('claire');
+  await step('play',{move:'leader'});
+  if(match.turn==='claire')await step('claire');
+  const unit=match.players.you.hand.find(c=>c.kind==='unit' && c.ability!=='spy');
+  await step('play',{move:match.legal.find(a=>a.card===unit.id).id});
+  await step('play',{move:'pass'});
+  const journal=(await post('transcript',{id:match.id})).events;
+  assert.ok(journal.some(e=>e.kind==='move' && e.actor==='Ian' && e.label==='Overwhelming Firepower'));
+  const bonus=journal.find(e=>e.kind==='faction-draw');
+  assert.equal(bonus.side,'you');assert.equal(bonus.count,1);assert.equal(bonus.ability,'Momentum');
+  assert.deepEqual(Object.keys(bonus).sort(),['ability','at','count','kind','round','side']);
+  const classic=await post('new',{mode:'classic',leaders:{you:'siegemaster',claire:'magister'}});
   const ended=await post('concede',{id:classic.id,version:0});
   assert.equal(ended.phase,'finished');
   assert.equal(ended.result,'claire');
   assert.deepEqual(ended.legal,[]);
   const log=await post('transcript',{id:classic.id});
   assert.equal(log.mode,'classic');
+  assert.deepEqual(log.events[0].leaders,{you:'siegemaster',claire:'magister'});
+  assert.equal(log.events[0].faction.passive,'Momentum');
   assert.deepEqual(log.events.map(e=>e.kind),['start','concession','match-result']);
   const response=await post('concession-reply',{id:classic.id,version:ended.version});
   const conversation=await post('chat',{id:classic.id,version:response.version,chat:'Good game.'});
