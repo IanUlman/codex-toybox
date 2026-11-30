@@ -82,8 +82,21 @@ test('a unified opening publishes one move and dialogue and exports only public 
   assert.equal(played.players.claire.passed, true);
   assert.deepEqual(played.chat, pending.chat);
   const exported = await post('transcript',{id:initial.id});
-  assert.equal(exported.events.at(-1).label, 'Pass for this round');
+  assert.equal(exported.events.filter(e=>e.kind==='move').at(-1).label, 'Pass for this round');
   assert.equal(exported.events.filter(e => e.kind === 'api').length, 2);
   assert.doesNotMatch(JSON.stringify(exported) + diagnostics, /Private fixture/);
+
+  assert.equal(exported.complete,false);
+  let final = played;
+  while(final.phase !== 'finished'){
+    const route = final.phase === 'roundEnd' ? 'next' : final.turn === 'you' ? 'play' : 'claire';
+    final = await post(route,{id:initial.id,version:final.version,move:'pass'});
+  }
+  const complete = await post('transcript',{id:initial.id,version:final.version});
+  assert.equal(complete.complete,true);
+  assert.deepEqual(complete.rounds.map(r=>r.round),[1,2]);
+  assert.equal(complete.events.at(-1).kind,'match-result');
+  assert.equal(complete.events.at(-1).matchWinner,'draw');
+  assert.equal(complete.events.filter(e=>e.kind==='move').length,4);
 
 });

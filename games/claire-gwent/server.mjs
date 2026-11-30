@@ -33,8 +33,19 @@ function redraw(g, side, ids) {
 }
 function reply(res,status,data){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 async function body(req){let s='';for await(const c of req){s+=c;if(s.length>20000)throw Error('Request too large');}return JSON.parse(s||'{}');}
-function snapshot(g){return {...view(g,'you'),apiConfigured:!!key,model};}
-const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/health')return reply(res,200,{app:'claire-gwent'});if(req.method==='GET'&&url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(await readFile(new URL('index.html',dir)));}if(req.method!=='POST'||!url.pathname.startsWith('/api/'))return reply(res,404,{error:'Not found'});const host=req.headers.host;
+function roundResults(g) {
+  return g.events.filter(e => e.kind === 'round-result');
+}
+function snapshot(g){return {...view(g,'you'),rounds:roundResults(g),apiConfigured:!!key,model};}
+const assets = new Map([['/','index.html'],['/table.css','table.css'],['/table.js','table.js'],
+  ['/folio.webp','folio.webp'],['/valley.webp','valley.webp']]);
+const types = {html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',webp:'image/webp'};
+
+const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/health')return reply(res,200,{app:'claire-gwent'});if(req.method==='GET' && assets.has(url.pathname)){
+  const file=assets.get(url.pathname);
+  const bytes=await readFile(new URL(file,dir));
+  res.writeHead(200,{'Content-Type':types[file.split('.').pop()]});return res.end(bytes);
+}if(req.method!=='POST'||!url.pathname.startsWith('/api/'))return reply(res,404,{error:'Not found'});const host=req.headers.host;
 if(!['127.0.0.1','localhost',process.env.PUBLIC_HOST].filter(Boolean).includes(host?.split(':')[0]) ||
    (req.headers.origin && new URL(req.headers.origin).host!==host) ||
    req.headers['content-type']?.split(';')[0]!=='application/json')
@@ -45,7 +56,11 @@ for(const [id,match] of games){
 }
 if(url.pathname==='/api/new'){
   if(games.size>=128)return reply(res,429,{error:'Match limit reached. Try again after idle matches expire.'});
-  const g=createGame();record(g,'start',outcome(g));g.lastAccess=now;games.set(g.id,g);return reply(res,200,snapshot(g));}const g=games.get(data.id);if(!g)return reply(res,404,{error:'Game expired. Start another.'});g.lastAccess=now;if(url.pathname==='/api/transcript')return reply(res,200,{game:'Gwent Against Claire',status:outcome(g),events:g.events});if(url.pathname==='/api/state')return reply(res,200,snapshot(g));if(g.busy)return reply(res,409,{error:'Another request is running.'});if(data.version!==g.version)return reply(res,409,{error:'Stale position',state:snapshot(g)});g.busy=true;try{switch(url.pathname){case '/api/mulligan':redraw(g,'you',data.ids);break;
+  const g=createGame();record(g,'start',outcome(g));g.lastAccess=now;games.set(g.id,g);return reply(res,200,snapshot(g));}const g=games.get(data.id);if(!g)return reply(res,404,{error:'Game expired. Start another.'});g.lastAccess=now;if(url.pathname==='/api/transcript'){
+  if(g.busy || (data.version !== undefined && data.version !== g.version))return reply(res,409,{error:'The table is changing. Export again after this turn.'});
+  return reply(res,200,{game:'Gwent Against Claire',complete:g.phase==='finished',version:g.version,
+    exportedAt:new Date().toISOString(),status:outcome(g),rounds:roundResults(g),events:g.events});
+}if(url.pathname==='/api/state')return reply(res,200,snapshot(g));if(g.busy)return reply(res,409,{error:'Another request is running.'});if(data.version!==g.version)return reply(res,409,{error:'Stale position',state:snapshot(g)});g.busy=true;const beforePhase=g.phase;try{switch(url.pathname){case '/api/mulligan':redraw(g,'you',data.ids);break;
 case '/api/claire': {
   const opening = g.phase === 'mulligan' && g.players.you.mulliganDone && !g.players.claire.mulliganDone;
   if (!opening && !(g.phase === 'play' && g.turn === 'claire')) throw Error('Not Claire’s turn');
@@ -72,5 +87,10 @@ case '/api/chat': {
   const speech=publicSpeech(answer);
   say(g,'you',message);say(g,'claire',speech);g.version++;break;
 }
-default:throw Error('Unknown action');}return reply(res,200,snapshot(g));}catch(e){return reply(res,400,{error:e.message,state:snapshot(g)});}finally{g.busy=false;}}catch(e){return reply(res,400,{error:e.message});}});
+default:throw Error('Unknown action');}
+if(beforePhase==='play' && g.roundResult){
+  record(g,'round-result',{...g.roundResult});
+  if(g.phase==='finished')record(g,'match-result',outcome(g));
+}
+return reply(res,200,snapshot(g));}catch(e){return reply(res,400,{error:e.message,state:snapshot(g)});}finally{g.busy=false;}}catch(e){return reply(res,400,{error:e.message});}});
 server.listen(Number(process.env.PORT||8787),'127.0.0.1',()=>console.log('Gwent Against Claire: http://127.0.0.1:'+server.address().port));
