@@ -29,6 +29,7 @@ function el(tag,text,cls){
 }
 function art(c){
   const i=names.indexOf(c.name), n=el('span',null,'art');
+  n.dataset.subject = c.name;
   n.style.setProperty('--x',(i%6)*20+'%');
   n.style.setProperty('--y',Math.floor(i/6)*25+'%');
   return n;

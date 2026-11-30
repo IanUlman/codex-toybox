@@ -27,3 +27,9 @@ aside{background:linear-gradient(130deg,#283b48,#172630)}.side.active .boardhead
 .card .art::before,.claireArt::before,.targetThumb::before,.openingBack::before,.back::before{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max(100cqw,100cqh);aspect-ratio:1;background:url(folio.webp) var(--x) var(--y)/600% 500%}
 .targetThumb,.openingBack,.back{position:relative}
 @media(max-width:800px){header{gap:6px;flex-wrap:wrap}header h1{font-size:20px}header .seal{display:none}header button{font-size:14px}#hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(65px,1fr));height:auto;gap:4px;padding:0}#hand .card{width:100%;max-width:88px;height:auto;aspect-ratio:73/100;margin:0}.handTitle{flex-wrap:wrap}.opening{pointer-events:none}}
+
+/* Shallow battlefield windows keep the portrait's face and upper gesture in frame. */
+.lane .card .art:is([data-subject="Duelist"],[data-subject="Royal Champion"],[data-subject="Envoy"],[data-subject="Archer"],[data-subject="Ranger"],[data-subject="Field Surgeon"],[data-subject="Huntress"],[data-subject="Engineer"],[data-subject="Siege Captain"],[data-subject="Swordsman"],[data-subject="Crossbowman"],[data-subject="Clear Skies"])::before {
+  top: 20%;
+  transform: translate(-50%, -20%);
+}
