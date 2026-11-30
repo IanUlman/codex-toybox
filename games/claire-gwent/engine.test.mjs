@@ -19,3 +19,23 @@ test('weather, bond, morale and horn stack in order while heroes stay immune', (
   // Two archers at (1 × 2 + 1) × 2, one banner at 1 × 2, and an immune hero.
   assert.equal(scores(game, 'you').ranged, 22);
 });
+
+test('Classic and Claire Variant draw from each actual deck once at each round boundary', () => {
+  assert.equal(createGame().mode,'variant');
+  for(const mode of ['classic','variant']){
+    const g=createGame(Math.random,mode);
+    g.players.you.deck.splice(1);
+    for(const round of [2,3]){
+      g.phase='roundEnd';
+      g.roundResult={winner:'you'};
+      const before=Object.values(g.players).map(p=>p.hand.length);
+      const drawn=nextRound(g);
+      assert.equal(g.round,round);
+      const counts=mode==='classic'?[0,0]:[round===2?1:0,2];
+      assert.deepEqual(Object.values(g.players).map((p,i)=>p.hand.length-before[i]),counts);
+      assert.deepEqual(drawn,mode==='classic'?{}:{you:counts[0],claire:counts[1]});
+      assert.throws(()=>nextRound(g));
+      assert.equal(view(g,'claire').mode,mode);
+    }
+  }
+});

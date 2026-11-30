@@ -19,6 +19,7 @@ const abilities = {
   clear:['☀','Clear skies','Remove all weather from every row on both sides.']
 };
 let state, busy=false, pending='', error='', tab='conversation', opener=null;
+let selected=null, dragging=null;
 const redraw=new Set();
 function el(tag,text,cls){
   const n=document.createElement(tag);
@@ -40,34 +41,64 @@ function face(c,interactive=true){
   if(ability)n.append(el('span',ability[0],'ability'));
   const label=[c.name,c.kind==='unit'?'strength '+(c.effective??c.power):'Special',c.row,ability?.[1]].filter(Boolean).join(', ');
   n.setAttribute('aria-label',label);
-  if(interactive){n.dataset.card=c.id;n.title=label;n.onclick=()=>inspect(c);}
+  if(interactive){n.dataset.card=c.id;n.title=label;bindCard(n,c);}
   return n;
 }
 function button(parent,label,fn,primary=false){
   const b=el('button',label,primary?'primary':'');
   b.onclick=fn;b.disabled=busy;parent.append(b);return b;
 }
-function inspect(c){
+function legalFor(c){return state.legal.filter(a=>a.card===c.id);}
+function rowFor(c,a){
+  if(c.ability==='horn')return 'you-'+a.target;
+  if(c.kind==='unit')return (c.ability==='spy'?'claire-':'you-')+c.row;
+  if(c.ability==='weather')return 'you-'+c.row;
+  return null;
+}
+function highlight(c){
+  const valid=new Set(c?legalFor(c).map(a=>rowFor(c,a)):[]);
+  document.querySelectorAll('[data-row]').forEach(n=>n.classList.toggle('validRow',valid.has(n.dataset.row)));
+}
+function bindCard(n,c){
+  const inHand=state.players.you.hand.some(x=>x.id===c.id);
+  n.title+=' · Right-click or hold for details';
+  let timer,origin,suppress=false;
+  const cancel=()=>{clearTimeout(timer);origin=null;};
+  n.oncontextmenu=e=>{e.preventDefault();cancel();suppress=true;inspect(c);};
+  n.onpointerdown=e=>{
+    suppress=false;
+    if(e.pointerType==='mouse')return;
+    origin=[e.clientX,e.clientY];
+    timer=setTimeout(()=>{suppress=true;inspect(c);},500);
+  };
+  n.onpointermove=e=>{if(origin && Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>8)cancel();};
+  n.onpointerup=n.onpointercancel=n.onpointerleave=cancel;
+  n.onkeydown=e=>{if(e.key.toLowerCase()==='i'){e.preventDefault();inspect(c);}};
+  n.onclick=()=>{
+    if(suppress){suppress=false;return;}
+    if(!inHand){inspect(c);return;}
+    if(busy)return;
+    if(state.phase==='mulligan'&&!state.players.you.mulliganDone){
+      if(redraw.has(c.id))redraw.delete(c.id);else if(redraw.size<2)redraw.add(c.id);
+    }else if(state.phase==='play'&&state.turn==='you')selected=selected===c.id?null:c.id;
+    else {inspect(c);return;}
+    render();document.querySelector('#hand [data-card="'+c.id+'"]')?.focus({preventScroll:true});
+  };
+  n.draggable=inHand&&!busy&&matchMedia('(any-pointer:fine)').matches&&legalFor(c).some(a=>rowFor(c,a));
+  n.ondragstart=e=>{dragging=c;highlight(c);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',c.id);};
+  n.ondragend=()=>{dragging=null;highlight(state.players.you.hand.find(x=>x.id===selected));};
+}
+function inspect(c,choose=false){
   opener=c.id;
   const panel=$('inspection'), preview=face(c,false);
   preview.classList.add('preview');
   const ability=abilities[c.ability];
   panel.replaceChildren(preview,el('h2',c.name),el('p',[c.row||'Special',ability?.[1]||'Unit'].join(' · '),'meta'),
     el('p',ability?.[2]||'Adds its printed strength to its row.'));
-  const options=el('div',null,'inspectActions');panel.append(options);
-  const own=state.players.you.hand.some(x=>x.id===c.id);
-  if(own && state.phase==='mulligan' && !state.players.you.mulliganDone){
-    const chosen=redraw.has(c.id);
-    const b=button(options,chosen?'Keep this card':'Mark for redraw',()=>{
-      if(chosen)redraw.delete(c.id);else redraw.add(c.id);
-      render();$('inspect').close();
-    },true);
-    b.disabled=busy||(!chosen&&redraw.size>=2);
-  }else if(own && state.phase==='play' && state.turn==='you'){
-    const legal=state.legal.filter(a=>a.card===c.id);
-    if(!legal.length)options.append(el('p','No legal target on this table.'));
+  if(choose){
+    const options=el('div',null,'inspectActions');panel.append(options);
     const targets=[...state.players.you.discard,...Object.values(state.players.you.board).flat()];
-    for(const a of legal){
+    for(const a of legalFor(c)){
       const target=targets.find(t=>t.id===a.target);
       const b=button(options,target?(c.ability==='medic'?'Revive ':'Retrieve ')+target.name:a.label,()=>{
         $('inspect').close();play(a.id);
@@ -75,12 +106,15 @@ function inspect(c){
       if(target){
         const thumb=art(target);thumb.classList.add('targetThumb');b.prepend(thumb);
         b.append(el('small',target.row+' · '+(target.effective??target.power)+' strength'));
-      }else if(a.target && rows.includes(a.target)){
-        b.textContent=rowIcons[a.target]+' '+a.target+' · '+state.players.you.scores[a.target]+' strength';
       }
     }
   }
-  $('inspect').showModal();
+  if(!$('inspect').open)$('inspect').showModal();
+}
+function choosePlay(c){
+  const options=legalFor(c);
+  if(options.some(a=>a.target))inspect(c,true);
+  else if(options.length===1)play(options[0].id);
 }
 function side(id){
   const p=state.players[id], active=state.phase==='play'&&state.turn===id;
@@ -98,6 +132,15 @@ function side(id){
     const wet=state.weather.includes(row),horn=p.horns.includes(row);
     const line=el('div',null,'row'+(wet?' weather':'')+(horn?' horn':''));
     line.dataset.row=id+'-'+row;
+    function dropOptions(){return dragging&&!busy?legalFor(dragging).filter(a=>rowFor(dragging,a)===line.dataset.row):[];}
+    line.ondragover=e=>{if(dropOptions().length){e.preventDefault();e.dataTransfer.dropEffect='move';}};
+    line.ondrop=e=>{
+      const options=dropOptions();
+      if(!options.length)return;
+      e.preventDefault();const c=dragging;dragging=null;
+      if(c.ability==='medic' && options.some(a=>a.target))inspect(c,true);
+      else play(options[0].id);
+    };
     const title=el('div',rowIcons[row]+' '+row,'rowlabel');
     title.append(el('small',[wet?'Weather':'',horn?'Horn ×2':''].filter(Boolean).join(' · ')));
     const lane=el('div',null,'lane');
@@ -110,6 +153,8 @@ function side(id){
 function render(){
   $('error').textContent=error;$('new').disabled=busy;$('export').disabled=!state||busy;
   if(!state)return;
+  $('concede').disabled=busy||state.phase==='finished';
+  $('mode').textContent=state.mode==='classic'?'Classic':'Claire Variant';
   $('round').textContent='Round '+(['I','II','III'][state.round-1]||state.round);
   $('board').replaceChildren(side('claire'),side('you'));
   if(state.phase==='mulligan'&&!state.players.you.mulliganDone){
@@ -122,27 +167,36 @@ function render(){
   $('handCount').textContent=hand.length+' cards';$('hand').style.setProperty('--n',Math.max(1,hand.length));
   $('hand').replaceChildren(...hand.map(c=>{
     const n=face(c);
+    n.classList.toggle('selected',c.id===selected);n.setAttribute('aria-pressed',String(c.id===selected||redraw.has(c.id)));
     if(redraw.has(c.id)){n.classList.add('chosen');n.setAttribute('aria-label',n.title+', marked for redraw');}
     return n;
   }));
+  const card=hand.find(c=>c.id===selected);highlight(card);
   const actions=$('actions');actions.replaceChildren();
   let status='';
   if(state.phase==='mulligan'){
-    status=state.players.you.mulliganDone?'Waiting for Claire’s opening hand.':'Opening draw · Inspect a card to mark up to two for exchange.';
+    status=state.players.you.mulliganDone?'Waiting for Claire’s opening hand.':'Opening draw · Tap up to two cards to exchange.';
     if(!state.players.you.mulliganDone)button(actions,'Confirm redraw ('+redraw.size+'/2)',()=>run('/api/mulligan',{ids:[...redraw]}),true);
     else if(!busy)button(actions,'Ask Claire to redraw',()=>run('/api/claire'));
   }else if(state.phase==='play'){
-    status=state.turn==='you'?'Your turn · Choose a card to inspect and play.':'Claire’s turn.';
-    if(state.turn==='you')button(actions,'Pass',()=>play('pass'));
+    status=state.turn==='you'?'Your turn · Select a card or drag it to its row.':'Claire’s turn.';
+    if(state.turn==='you'){
+      if(card){
+        const options=legalFor(card);
+        status=card.name+(options.length?' selected.':' · No legal target.');
+        if(options.length)button(actions,options.some(a=>a.target)?'Choose target':'Play card',()=>choosePlay(card),true);
+      }
+      button(actions,'Pass round',()=>play('pass'));
+    }
     else if(!busy)button(actions,'Continue Claire’s turn',()=>run('/api/claire'));
   }else{
     const r=state.roundResult;
-    status='Round '+state.round+' · Ian '+r.you+' — Claire '+r.claire+' · '+winner(r.winner);
+    status=state.conceded?'Ian conceded · Claire wins.':'Round '+state.round+' · Ian '+r.you+' — Claire '+r.claire+' · '+winner(r.winner);
     if(state.phase==='finished')button(actions,'Match result',conclusion,true);
     else button(actions,'Next round',()=>run('/api/next'),true);
   }
   $('status').textContent=status+(state.apiConfigured?'':' · API key missing.');
-  $('thinking').textContent=['/api/claire','/api/chat'].includes(pending)?'Claire is thinking…':'';
+  $('thinking').textContent=['/api/claire','/api/chat','/api/concession-reply'].includes(pending)?'Claire is thinking…':'';
   const messages=$('messages');
   const stick=messages.scrollHeight-messages.scrollTop-messages.clientHeight<25;
   messages.replaceChildren(...state.chat.map(m=>{
@@ -157,7 +211,7 @@ function render(){
 function winner(id){return id==='draw'?'Draw':id==='you'?'Ian wins':'Claire wins';}
 function conclusion(){
   $('verdict').textContent=winner(state.result)+' · Match complete';
-  $('results').textContent=state.rounds.map(r=>'Round '+r.round+'   ·   Ian '+r.you+' — '+r.claire+' Claire   ·   '+winner(r.winner)).join('\n');
+  $('results').textContent=(state.conceded?'Ian conceded the match.\n':'')+state.rounds.map(r=>'Round '+r.round+'   ·   Ian '+r.you+' — '+r.claire+' Claire   ·   '+winner(r.winner)).join('\n');
   if(!$('ending').open)$('ending').showModal();
 }
 function selectTab(value){
@@ -227,6 +281,8 @@ async function run(path,extra={},auto=true){
   busy=true;error='';
   try{
     await request(path,{id:state?.id,version:state?.version,...extra});
+    if(path!=='/api/chat')selected=null;
+    if(path==='/api/concede' && state.apiConfigured)await request('/api/concession-reply',{id:state.id,version:state.version});
     if(extra.chat&&$('chat').value===extra.chat)$('chat').value='';
     if(['/api/mulligan','/api/new'].includes(path))redraw.clear();
     if(auto&&state.apiConfigured&&path!=='/api/chat'){
@@ -247,7 +303,9 @@ async function download(){
   }catch(e){error=e.message;$('ending').close();render();}
 }
 $('export').onclick=download;$('finalExport').onclick=download;
-$('new').onclick=()=>{if(!state||state.phase==='finished'||confirm('Start a new match? Export this match first if you want to keep it.'))run('/api/new');};
+$('new').onclick=()=>$('setup').showModal();
+$('start').onclick=()=>{$('setup').close();run('/api/new',{mode:$('drawMode').value});};
+$('concede').onclick=()=>{if(confirm('Concede this match to Claire? This ends the entire match.'))run('/api/concede');};
 $('chatForm').onsubmit=e=>{e.preventDefault();if($('chat').value.trim())run('/api/chat',{chat:$('chat').value},false);};
 selectTab('conversation');
 const saved=sessionStorage.getItem('claireMatch');if(saved)run('/api/state',{id:saved});else run('/api/new');

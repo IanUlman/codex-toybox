@@ -99,4 +99,18 @@ test('a unified opening publishes one move and dialogue and exports only public 
   assert.equal(complete.events.at(-1).matchWinner,'draw');
   assert.equal(complete.events.filter(e=>e.kind==='move').length,4);
 
+  assert.deepEqual(complete.events.find(e=>e.kind==='round-start').draws,{you:2,claire:2});
+  const classic=await post('new',{mode:'classic'});
+  const ended=await post('concede',{id:classic.id,version:0});
+  assert.equal(ended.phase,'finished');
+  assert.equal(ended.result,'claire');
+  assert.deepEqual(ended.legal,[]);
+  const log=await post('transcript',{id:classic.id});
+  assert.equal(log.mode,'classic');
+  assert.deepEqual(log.events.map(e=>e.kind),['start','concession','match-result']);
+  const response=await post('concession-reply',{id:classic.id,version:ended.version});
+  const conversation=await post('chat',{id:classic.id,version:response.version,chat:'Good game.'});
+  assert.equal(conversation.phase,'finished');
+  assert.ok(conversation.history.includes('Ian concedes the match. Claire wins.'));
+
 });

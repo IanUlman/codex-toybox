@@ -1,6 +1,6 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
-import {createGame,mulligan,act,nextRound,view} from './engine.mjs';
+import {createGame,mulligan,act,nextRound,concede,view} from './engine.mjs';
 import {ask, publicSpeech, record, outcome} from './claire.mjs';
 import {model} from './openai.mjs';
 const key=process.env.OPENAI_API_KEY;
@@ -56,9 +56,9 @@ for(const [id,match] of games){
 }
 if(url.pathname==='/api/new'){
   if(games.size>=128)return reply(res,429,{error:'Match limit reached. Try again after idle matches expire.'});
-  const g=createGame();record(g,'start',outcome(g));g.lastAccess=now;games.set(g.id,g);return reply(res,200,snapshot(g));}const g=games.get(data.id);if(!g)return reply(res,404,{error:'Game expired. Start another.'});g.lastAccess=now;if(url.pathname==='/api/transcript'){
+  const g=createGame(Math.random,data.mode);record(g,'start',{...outcome(g),mode:g.mode});g.lastAccess=now;games.set(g.id,g);return reply(res,200,snapshot(g));}const g=games.get(data.id);if(!g)return reply(res,404,{error:'Game expired. Start another.'});g.lastAccess=now;if(url.pathname==='/api/transcript'){
   if(g.busy || (data.version !== undefined && data.version !== g.version))return reply(res,409,{error:'The table is changing. Export again after this turn.'});
-  return reply(res,200,{game:'Gwent Against Claire',complete:g.phase==='finished',version:g.version,
+  return reply(res,200,{game:'Gwent Against Claire',complete:g.phase==='finished',mode:g.mode,version:g.version,
     exportedAt:new Date().toISOString(),status:outcome(g),rounds:roundResults(g),events:g.events});
 }if(url.pathname==='/api/state')return reply(res,200,snapshot(g));if(g.busy)return reply(res,409,{error:'Another request is running.'});if(data.version!==g.version)return reply(res,409,{error:'Stale position',state:snapshot(g)});g.busy=true;const beforePhase=g.phase;try{switch(url.pathname){case '/api/mulligan':redraw(g,'you',data.ids);break;
 case '/api/claire': {
@@ -76,7 +76,18 @@ case '/api/claire': {
   break;
 }
 case '/api/play':move(g,'you',data.move);say(g,'you',data.chat);break;
-case '/api/next':nextRound(g);record(g,'round-start',outcome(g));break;
+case '/api/next':{
+  const draws=nextRound(g);
+  record(g,'round-start',{...outcome(g),draws});break;
+}
+case '/api/concede':
+  concede(g);record(g,'concession',{actor:'Ian'});record(g,'match-result',outcome(g));break;
+case '/api/concession-reply':{
+  if(!g.conceded || g.acknowledged)throw Error('No pending concession');
+  reserveModelRequest();
+  const answer=await ask(g,'chat');
+  say(g,'claire',publicSpeech(answer));g.acknowledged=true;g.version++;break;
+}
 case '/api/chat': {
   const message=String(data.chat??'').trim().slice(0,1000);
   if(!message)throw Error('Enter a message');
@@ -88,7 +99,7 @@ case '/api/chat': {
   say(g,'you',message);say(g,'claire',speech);g.version++;break;
 }
 default:throw Error('Unknown action');}
-if(beforePhase==='play' && g.roundResult){
+if(!g.conceded && beforePhase==='play' && g.roundResult){
   record(g,'round-result',{...g.roundResult});
   if(g.phase==='finished')record(g,'match-result',outcome(g));
 }
