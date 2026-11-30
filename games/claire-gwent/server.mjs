@@ -38,7 +38,7 @@ function roundResults(g) {
 }
 function snapshot(g){return {...view(g,'you'),rounds:roundResults(g),apiConfigured:!!key,model};}
 const assets = new Map([['/','index.html'],['/table.css','table.css'],['/table.js','table.js'],
-  ['/folio.webp','folio.webp'],['/valley.webp','valley.webp']]);
+  ['/claire.webp','claire.webp'],['/folio.webp','folio.webp'],['/valley.webp','valley.webp']]);
 const types = {html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',webp:'image/webp'};
 
 const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/health')return reply(res,200,{app:'claire-gwent'});if(req.method==='GET' && assets.has(url.pathname)){
