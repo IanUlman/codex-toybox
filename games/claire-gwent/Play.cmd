@@ -1,0 +1,18 @@
+@echo off
+setlocal
+pushd "%~dp0" || exit /b 1
+where node.exe >nul 2>&1 || goto :needNode
+node.exe -e "process.exit(Number(process.versions.node.split('.')[0]) >= 22 ? 0 : 1)"
+if errorlevel 1 goto :needNode
+
+powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; if ([string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY)) { $secret = Read-Host 'OpenAI API key (hidden)' -AsSecureString; try { $env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $secret).Password } finally { $secret.Dispose() } }; if ([string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY)) { throw 'An OpenAI API key is required.' }; node.exe ./server.mjs; exit $LASTEXITCODE"
+set "result=%errorlevel%"
+if not "%result%"=="0" pause
+popd
+exit /b %result%
+
+:needNode
+echo Install Node.js LTS version 22 or newer from https://nodejs.org/ and reopen Play.cmd.
+pause
+popd
+exit /b 1
