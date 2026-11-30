@@ -27,8 +27,8 @@ test('Trebuchet projection credits Claire and preserves both hands and the real 
   assert.equal(input.position.players.you.hand, undefined);
   assert.equal(input.position.players.claire.deck, undefined);
   assert.equal(input.privatePlan, game.plan);
-  assert.throws(() => publicSpeech(game, {chat:'My Trebuchet is still in hand.'}));
-  assert.equal(publicSpeech(game, {chat:'My Trebuchet has arrived.'}, action.label), 'My Trebuchet has arrived.');
+  act(game, 'claire', action.id);
+  assert.equal(publicSpeech({chat:'My Trebuchet has arrived.'}, before.players.claire.hand, game), 'My Trebuchet has arrived.');
 });
 
 test('final pass and subsequent public conversation identify the completed loss', () => {
@@ -57,4 +57,19 @@ test('reasoning settings follow the model and allow an explicit opt-out', () => 
   assert.deepEqual(generationSettings('gpt-6.2-sol', 'medium').reasoning, {effort:'medium'});
   assert.equal(generationSettings('gpt-6.2-sol', 'omit').reasoning, undefined);
   assert.equal(generationSettings('gpt-4.1-mini', 'medium').reasoning, undefined);
+});
+
+test('dialogue allows public duplicates, whole-word near misses, and silence', t => {
+  const game = siegeGame();
+  const hand = [{name:'Rain'}, {name:'Rain'}, {name:'Archer'}];
+  game.players.you.board.ranged.push({name:'Archer'});
+  const warning = t.mock.method(console,'warn', () => {});
+  for (const chat of ['Your ARCHER earned that point.', 'The training paid off.', 'Rainfall again.', '', '   ']) {
+    assert.equal(publicSpeech({chat}, hand, game), chat.trim());
+  }
+  assert.equal(warning.mock.callCount(), 0);
+  assert.equal(publicSpeech({chat:'I kept Rain.'}, hand, game), '');
+  assert.deepEqual(JSON.parse(warning.mock.calls[0].arguments[0]), {
+    event:'claire.dialogue_suppressed', category:'private_card_name'
+  });
 });

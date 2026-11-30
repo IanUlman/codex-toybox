@@ -44,15 +44,41 @@ export function record(g, kind, fields) {
   g.events.push({ at: new Date().toISOString(), round: g.round, kind, ...fields });
 }
 
-export function publicSpeech(g, answer, allowedLabel = '') {
-  const text = answer.chat;
-  const namedHiddenCard = g?.players.claire.hand.some(card =>
-    text?.toLowerCase?.().includes(card.name.toLowerCase()) && !allowedLabel.includes(card.name));
-  if (typeof text !== 'string' || !text.trim() || namedHiddenCard ||
-      /(?:claire|you)-\d+|sk-[\w-]+/i.test(text) || plans.slice(1).some(plan => text.includes(plan))) {
-    throw Error('Claire returned unusable public dialogue. Retry.');
+// Check only the hand that the model actually saw. The resolved position tells
+// us which names Ian can see, including the chosen card and its public targets.
+function words(value) {
+  return ' ' + (value.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).join(' ') + ' ';
+}
+
+function rejection(text, seenHand, resolved) {
+  if (typeof text !== 'string') return 'invalid_type';
+  if (/sk-[\w-]+/i.test(text)) return 'credential_pattern';
+  if (/\b(?:claire|you)-\d+\b/i.test(text)) return 'internal_card_id';
+  const line = words(text);
+  if (plans.slice(1).some(plan => line.includes(words(plan)))) return 'private_plan';
+  if (!seenHand.length) return null;
+  const publicCards = Object.values(resolved.players).flatMap(player => [
+    ...player.discard, ...Object.values(player.board).flat(), ...Object.values(player.horns)
+  ]).concat(Object.values(resolved.weather).flat());
+  const visible = new Set(publicCards.map(card => card.name));
+  // A decoy can return a named target to hand, removing it from the board.
+  const lastMove = resolved.events.at(-1);
+  const revealed = words(lastMove?.kind === 'move' ? lastMove.label : '');
+  for (const {name} of seenHand) {
+    const phrase = words(name);
+    if (line.includes(phrase) && !visible.has(name) && !revealed.includes(phrase)) return 'private_card_name';
   }
-  return text.trim().slice(0, 1000);
+  return null;
+}
+
+export function publicSpeech(answer, seenHand = [], resolved) {
+  if (typeof answer.chat === 'string' && !answer.chat.trim()) return '';
+  const category = rejection(answer.chat, seenHand, resolved);
+  if (category) {
+    console.warn(JSON.stringify({event:'claire.dialogue_suppressed', category}));
+    return '';
+  }
+  return answer.chat.trim().slice(0, 1000);
 }
 
 export async function ask(g, mode, ledger = g) {

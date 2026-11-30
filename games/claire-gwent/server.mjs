@@ -26,7 +26,6 @@ function move(g, side, id) {
   act(g, side, id);
   const label = g.history[index].split(': ').slice(1).join(': ');
   record(g, 'move', {actor: side === 'you' ? 'Ian' : 'Claire', label, ...outcome(g)});
-  return label;
 }
 function redraw(g, side, ids) {
   mulligan(g, side, ids);
@@ -53,11 +52,9 @@ case '/api/claire': {
   reserveModelRequest();
   const decision = await ask(g, opening ? 'mulligan' : 'move');
   const draft = structuredClone(g);
-  let label = '';
   if (opening) redraw(draft, 'claire', decision.redraw);
-  else label = move(draft, 'claire', decision.move_id);
-  const speech = publicSpeech(g, decision, label);
-  publicSpeech(draft, decision, label);
+  else move(draft, 'claire', decision.move_id);
+  const speech = publicSpeech(decision, g.players.claire.hand, draft);
   draft.plan = decision.plan;
   say(draft, 'claire', speech);
   Object.assign(g, draft);
@@ -72,7 +69,7 @@ case '/api/chat': {
   say(draft,'you',message);
   reserveModelRequest();
   const answer=await ask(draft,'chat',g);
-  const speech=publicSpeech(null,answer);
+  const speech=publicSpeech(answer);
   say(g,'you',message);say(g,'claire',speech);g.version++;break;
 }
 default:throw Error('Unknown action');}return reply(res,200,snapshot(g));}catch(e){return reply(res,400,{error:e.message,state:snapshot(g)});}finally{g.busy=false;}}catch(e){return reply(res,400,{error:e.message});}});

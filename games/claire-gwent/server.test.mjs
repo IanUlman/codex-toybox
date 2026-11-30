@@ -36,9 +36,9 @@ test('a unified opening publishes one move and dialogue and exports only public 
     globalThis.fetch = async (_url, options) => {
       const request = JSON.parse(options.body);
       const input = JSON.parse(request.input);
-      if (input.mode !== 'mulligan') throw Error('Unexpected additional request');
+      const opening = input.mode === 'mulligan';
       return Response.json({output:[{content:[{type:'output_text', text:JSON.stringify({
-        redraw:[], chat:'I shall keep these.', plan:'protect_synergy'
+        ...(opening ? {redraw:[], chat:'I shall keep these.'} : {move_id:'pass', chat:'Private fixture you-12'}), plan:'protect_synergy'
       })}]}], usage:{input_tokens:100,output_tokens:20,total_tokens:120}});
     };`;
   const server = spawn(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(fixture),
@@ -72,4 +72,15 @@ test('a unified opening publishes one move and dialogue and exports only public 
     assert.doesNotMatch(publicText,/protect_synergy|test-credential|"(?:deck|hand|redraw)"\s*:/);
   }
   assert.ok(!JSON.stringify(state).includes('protect_synergy'));
+  let pending = state;
+  if (state.turn === 'you') pending = await post('play',{id:initial.id,version:state.version,move:'pass'});
+  const played = await post('claire',{id:initial.id,version:pending.version});
+  assert.equal(played.version, pending.version + 1);
+  assert.equal(played.players.claire.passed, true);
+  assert.deepEqual(played.chat, pending.chat);
+  const exported = await post('transcript',{id:initial.id});
+  assert.equal(exported.events.at(-1).label, 'Pass for this round');
+  assert.equal(exported.events.filter(e => e.kind === 'api').length, 2);
+  assert.doesNotMatch(JSON.stringify(exported) + diagnostics, /Private fixture/);
+
 });
