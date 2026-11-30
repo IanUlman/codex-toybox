@@ -87,3 +87,16 @@ aside{background:linear-gradient(130deg,#283b48,#172630)}.side.active .boardhead
 .side[data-faction="Nilfgaard"] .factionName::before{content:'☀ ';color:#f2ca77}
 .card .individualArt::before,.individualArt.targetThumb::before,.individualArt.pileTile{background:var(--portrait) center/cover}
 .suppressed{position:absolute;right:1px;bottom:25%;background:#582337;color:white;font:bold 13px system-ui;padding:1px 4px}
+
+/* Keep the imperial portraits' faces inside the shallow battlefield window. */
+.lane .card .individualArt:is(
+  [data-subject="Imperial Legionary"], [data-subject="Black Guard"], [data-subject="Imperial Champion"],
+  [data-subject="Informant"], [data-subject="Ambassador"], [data-subject="Imperial Attaché"],
+  [data-subject="Interrogator"], [data-subject="Conscript"], [data-subject="Imperial Crossbowman"],
+  [data-subject="Marksman"], [data-subject="Intelligence Officer"], [data-subject="Imperial Physician"],
+  [data-subject="Court Sorceress"], [data-subject="Auxiliary Archer"], [data-subject="Imperial Engineer"],
+  [data-subject="Sapper"], [data-subject="Artillery Officer"]
+)::before {
+  top: 16%;
+  transform: translate(-50%, -16%);
+}
