@@ -36,3 +36,21 @@ Claire’s private decision call receives her own hand and legal choices. A sepa
 ## Verify
 
 From the repository root run `node --test` and `python3 scripts/check.py`. A missing key still permits inspecting the board and selecting a redraw. Completing a real match requires a working model credential. An API failure leaves the pending Claire turn available for retry.
+
+## Diagnose a stalled API call on Windows
+
+Double-click **Diagnose.cmd** in the same folder as **Play.cmd**. If you set `OPENAI_MODEL` or your key in a particular PowerShell window, run `.\Diagnose.cmd` from that window so both launchers inherit the same settings. The diagnostic reuses the masked key prompt. It first requests the model list, then makes one small billable Responses API generation with the configured model. A restricted key may allow generation while denying model listing.
+
+Both launchers print JSON diagnostic lines. Match the start, headers and completion/failure by `clientId`. The client ID is sent to OpenAI and can be used for support even when the server receives no request ID. The game labels opening decisions, ordinary moves, turn banter and standalone chat separately. An opening decision can succeed before the separate banter request stalls.
+
+| Observation | Interpretation and next check |
+| --- | --- |
+| No HTTP status, with ENOTFOUND / EAI_AGAIN, a certificate code, or UND_ERR_CONNECT_TIMEOUT | Node encountered a DNS, TLS, or connection problem respectively. Check VPN, firewall, DNS and HTTPS proxy settings for Node on this PC. |
+| HTTP 401 | Check the project key used in this launcher. |
+| Billing/quota, or rate limit | Check the API project’s available credits and limits. A rate-limit response can be retried after waiting. |
+| Model access / unknown model, or HTTP 403 | Verify the configured model ID, project access and endpoint permissions. |
+| Malformed or unsupported request | Inspect the API code and parameter. If minimal generation passes, compare the failing game request type and its structured-output schema. |
+| Deadline exceeded | Each call has a 60-second deadline. “Awaiting headers” means no HTTP status arrived before expiry. It cannot isolate network delay from upstream queueing or generation. “Reading body” means headers arrived before the response stalled. Compare the two probe results and elapsed times. |
+| Both probes pass but a game call times out | Connectivity and a short generation worked at probe time. Reproduce once in Play.cmd and identify which game request stalled. The game sends a larger position and requests strict structured output. |
+
+For troubleshooting, share the diagnostic lines with the request IDs. They omit the Authorization header, prompt, cards, chat, generated text and raw provider errors.
