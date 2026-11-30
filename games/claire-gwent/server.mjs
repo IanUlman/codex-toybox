@@ -1,8 +1,9 @@
+import {imperialUnits,imperialSpecialArt} from './imperial.mjs';
 import {leaders,factions} from './factions.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
-import {createGame,mulligan,act,nextRound,concede,view} from './engine.mjs';
-import {ask, publicSpeech, record, outcome} from './claire.mjs';
+import {createGame,mulligan,act,nextRound,concede,view,scores} from './engine.mjs';
+import {ask, publicSpeech, record, outcome,salience} from './claire.mjs';
 import {model} from './openai.mjs';
 const key=process.env.OPENAI_API_KEY;
 const games=new Map();
@@ -24,9 +25,11 @@ function say(g, who, value) {
 }
 function move(g, side, id) {
   const index = g.history.length;
+  const totals=()=>({you:scores(g,'you').total,claire:scores(g,'claire').total});
+  const before=totals();
   act(g, side, id);
   const label = g.history[index].split(': ').slice(1).join(': ');
-  record(g, 'move', {actor: side === 'you' ? 'Ian' : 'Claire', label, ...outcome(g)});
+  record(g, 'move', {actor: side === 'you' ? 'Ian' : 'Claire', label, salience:salience(before,totals(),label,{...outcome(g),leader:id.startsWith('leader')}), ...outcome(g)});
 }
 function redraw(g, side, ids) {
   mulligan(g, side, ids);
@@ -40,7 +43,7 @@ function roundResults(g) {
 function snapshot(g){return {...view(g,'you'),rounds:roundResults(g),apiConfigured:!!key,model};}
 const assets = new Map([['/','index.html'],['/table.css','table.css'],['/table.js','table.js'],
   ['/claire.webp','claire.webp'],['/folio.webp','folio.webp'],['/valley.webp','valley.webp']]);
-for(const {art} of Object.values(leaders))assets.set('/'+art,art);
+for(const {art} of [...Object.values(leaders),...imperialUnits,...Object.values(imperialSpecialArt).map(art=>({art}))])assets.set('/'+art,art);
 const types = {html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',webp:'image/webp'};
 
 const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/api/catalog')return reply(res,200,{leaders,factions});if(req.method==='GET'&&url.pathname==='/health')return reply(res,200,{app:'claire-gwent'});if(req.method==='GET' && assets.has(url.pathname)){
@@ -58,7 +61,7 @@ for(const [id,match] of games){
 }
 if(url.pathname==='/api/new'){
   if(games.size>=128)return reply(res,429,{error:'Match limit reached. Try again after idle matches expire.'});
-  const g=createGame(Math.random,data.mode,data.leaders);record(g,'start',{...outcome(g),mode:g.mode,faction:factions.northern,leaders:Object.fromEntries(Object.entries(g.players).map(([side,p])=>[side,p.leader]))});g.lastAccess=now;games.set(g.id,g);return reply(res,200,snapshot(g));}const g=games.get(data.id);if(!g)return reply(res,404,{error:'Game expired. Start another.'});g.lastAccess=now;if(url.pathname==='/api/transcript'){
+  const g=createGame(Math.random,data.mode,data.leaders,data.factions);record(g,'start',{...outcome(g),mode:g.mode,faction:factions[g.players.you.faction],factions:{you:g.players.you.faction,claire:g.players.claire.faction},leaders:Object.fromEntries(Object.entries(g.players).map(([side,p])=>[side,p.leader]))});g.lastAccess=now;games.set(g.id,g);return reply(res,200,snapshot(g));}const g=games.get(data.id);if(!g)return reply(res,404,{error:'Game expired. Start another.'});g.lastAccess=now;if(url.pathname==='/api/transcript'){
   if(g.busy || (data.version !== undefined && data.version !== g.version))return reply(res,409,{error:'The table is changing. Export again after this turn.'});
   return reply(res,200,{game:'Gwent Against Claire',complete:g.phase==='finished',mode:g.mode,version:g.version,
     exportedAt:new Date().toISOString(),status:outcome(g),rounds:roundResults(g),events:g.events});
@@ -71,7 +74,7 @@ case '/api/claire': {
   const draft = structuredClone(g);
   if (opening) redraw(draft, 'claire', decision.redraw);
   else move(draft, 'claire', decision.move_id);
-  const privateNames=[...g.players.claire.hand,...view(g,'claire').legal.filter(a=>a.leader && a.target).map(a=>({name:a.target}))];
+  const privateNames=[...g.players.claire.hand,...g.players.claire.intel,...view(g,'claire').legal.filter(a=>a.leader==='magister' && a.target).map(a=>({name:a.target}))];
   const speech = publicSpeech(decision, privateNames, draft);
   draft.plan = decision.plan;
   say(draft, 'claire', speech);

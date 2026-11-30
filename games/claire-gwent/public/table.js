@@ -7,6 +7,7 @@ const names = ['Vanguard','Shieldbearer','Duelist','Royal Champion','Infiltrator
   'Trebuchet','Onager','Engineer','Siege Captain','Swordsman','Crossbowman','Decoy',
   'Command Horn','Scorch','Frost','Fog','Rain','Clear Skies'];
 const abilities = {
+  suppression:['↓','Suppression','May reduce one opposing non-hero unit by two after all modifiers, minimum zero, until it leaves or the round ends. Does not stack.'],
   hero:['★','Hero','Immune to weather, horn, morale and Scorch. Cannot be retrieved or revived.'],
   spy:['◉','Spy','Enters Ian’s or Claire’s opposing melee row. The player who plays it draws up to two cards.'],
   medic:['✚','Medic','Revive one discarded non-hero, non-medic unit if available. Its play ability resolves again.'],
@@ -30,6 +31,7 @@ function el(tag,text,cls){
 function art(c){
   const i=names.indexOf(c.name), n=el('span',null,'art');
   n.dataset.subject = c.name;
+  if(c.art){n.classList.add('individualArt');n.style.setProperty('--portrait','url('+c.art+')');}
   n.style.setProperty('--x',(i%6)*20+'%');
   n.style.setProperty('--y',Math.floor(i/6)*25+'%');
   return n;
@@ -38,9 +40,10 @@ function face(c,interactive=true){
   const ability=abilities[c.ability], n=el(interactive?'button':'div',null,'card '+(c.ability==='hero'?'hero':''));
   n.append(art(c),el('span',c.kind==='special'?'✦':c.effective??c.power,'strength'),
     el('span',c.name,'cardName'));
+  if(c.suppressed)n.append(el('span','↓2','suppressed'));
   if(c.row)n.append(el('span',rowIcons[c.row],'rowIcon'));
   if(ability)n.append(el('span',ability[0],'ability'));
-  const label=[c.name,c.kind==='unit'?'strength '+(c.effective??c.power):'Special',c.row,ability?.[1]].filter(Boolean).join(', ');
+  const label=[c.name,c.kind==='unit'?'strength '+(c.effective??c.power):'Special',c.row,ability?.[1],c.suppressed?'Suppressed':''].filter(Boolean).join(', ');
   n.setAttribute('aria-label',label);
   if(interactive){n.dataset.card=c.id;n.title=label;bindCard(n,c);}
   return n;
@@ -98,10 +101,10 @@ function inspect(c,choose=false){
     el('p',ability?.[2]||'Adds its printed strength to its row.'));
   if(choose){
     const options=el('div',null,'inspectActions');panel.append(options);
-    const targets=[...state.players.you.discard,...Object.values(state.players.you.board).flat()];
+    const targets=[...state.players.you.discard,...Object.values(state.players.you.board).flat(),...Object.values(state.players.claire.board).flat()];
     for(const a of legalFor(c)){
       const target=targets.find(t=>t.id===a.target);
-      const b=button(options,target?(c.ability==='medic'?'Revive ':'Retrieve ')+target.name:a.label,()=>{
+      const b=button(options,target&&c.ability!=='suppression'?(c.ability==='medic'?'Revive ':'Retrieve ')+target.name:a.label,()=>{
         $('inspect').close();play(a.id);
       },true);
       if(target){
@@ -147,15 +150,20 @@ function showLeader(id){
     if(!options.length || busy){
       const unavailable=button(panel,leader.exhausted?'Already activated':'Activation unavailable',()=>{});
       unavailable.disabled=true;
-    }else for(const action of options)button(panel,action.target?'Play '+action.target:'Activate leader',()=>{
+    }else for(const action of options)button(panel,action.target?action.label:'Activate leader',()=>{
       $('leaderDialog').close();play(action.id);
     },true);
+  }
+  if(id==='you' && leader.id==='spymaster' && leader.exhausted){
+    panel.append(el('h3','Private intelligence at activation'));
+    panel.append(el('p',state.players.you.intel.map(c=>c.name).join(' · ')||'No cards seen.'));
   }
   $('leaderDialog').showModal();
 }
 function side(id){
   const p=state.players[id], active=state.phase==='play'&&state.turn===id;
   const section=el('section',null,'side'+(active?' active':''));
+  section.dataset.faction=p.faction.name;
   const head=el('div',null,'boardhead');
   const wins=state.rounds.filter(r=>r.winner===id).length;
   const score=el('strong',p.scores.total,'score');score.dataset.score=id;
@@ -179,8 +187,8 @@ function side(id){
   const command=el('button',null,'leaderRail');
   command.dataset.leader=id;
   command.classList.toggle('spent',p.leader.exhausted);
-  command.setAttribute('aria-label',owner+' · '+p.faction.name+' · '+p.leader.name+' · '+(p.leader.exhausted?'Exhausted':'Ready'));
-  command.append(leaderPortrait(p.leader),el('span',p.leader.name.replace('The ','')),el('small',p.leader.exhausted?'Exhausted':'Ready'));
+  command.setAttribute('aria-label',owner+' · '+p.faction.name+' · '+p.leader.name+' · '+(p.leader.exhausted?(id==='you'&&p.leader.id==='spymaster'?'Exhausted · Intel':'Exhausted'):'Ready'));
+  command.append(leaderPortrait(p.leader),el('span',p.leader.name.replace('The ','')),el('small',p.leader.exhausted?(id==='you'&&p.leader.id==='spymaster'?'Exhausted · Intel':'Exhausted'):'Ready'));
   command.onclick=()=>showLeader(id);
   command.title=command.getAttribute('aria-label');
   const identity=head.querySelector('h3');identity.append(el('small',p.faction.name,'factionName'));
@@ -196,7 +204,7 @@ function side(id){
       const options=dropOptions();
       if(!options.length)return;
       e.preventDefault();const c=dragging;dragging=null;
-      if(c.ability==='medic' && options.some(a=>a.target))inspect(c,true);
+      if(options.some(a=>a.target))inspect(c,true);
       else play(options[0].id);
     };
     const title=el('div',rowIcons[row]+' '+row,'rowlabel');
@@ -366,21 +374,37 @@ async function download(){
 }
 $('export').onclick=download;$('finalExport').onclick=download;
 $('new').onclick=()=>$('setup').showModal();
-$('start').onclick=()=>{$('setup').close();run('/api/new',{mode:$('drawMode').value,leaders:{you:document.querySelector('[name=commander]:checked').value,claire:$('opponentLeader').value}});};
+$('start').onclick=()=>{$('setup').close();run('/api/new',{mode:$('drawMode').value,factions:{you:$('yourFaction').value,claire:$('theirFaction').value},leaders:{you:document.querySelector('[name=commander]:checked').value,claire:$('opponentLeader').value}});};
 $('concede').onclick=()=>{if(confirm('Concede this match to Claire? This ends the entire match.'))run('/api/concede');};
 $('chatForm').onsubmit=e=>{e.preventDefault();if($('chat').value.trim())run('/api/chat',{chat:$('chat').value},false);};
 selectTab('conversation');
 async function initialize(){
   const catalog=await (await fetch('/api/catalog')).json();
-  const faction=catalog.factions.northern;
-  $('factionRule').textContent=faction.name+' · '+faction.passive+' — '+faction.description;
-  for(const id of faction.leaders){
-    const leader=catalog.leaders[id], label=el('label',null,'leaderChoice');
-    const radio=el('input');radio.type='radio';radio.name='commander';radio.value=id;radio.checked=id===faction.leaders[0];
-    label.append(radio,leaderPortrait(leader),el('strong',leader.name),el('b',leader.ability),el('span',leader.description));
-    $('leaderChoices').append(label);
-    $('opponentLeader').add(new Option(leader.name,id));
+  for(const field of ['yourFaction','theirFaction']){
+    for(const [key,faction] of Object.entries(catalog.factions))$(field).add(new Option(faction.name,key));
+    $(field).value='northern';
   }
+  $('theirFaction').add(new Option('Random faction','random'));
+  function yours(){
+    const faction=catalog.factions[$('yourFaction').value];
+    $('factionRule').textContent=faction.passive+' — '+faction.description;
+    $('leaderChoices').replaceChildren();
+    for(const id of faction.leaders){
+      const leader=catalog.leaders[id],label=el('label',null,'leaderChoice');
+      const radio=el('input');radio.type='radio';radio.name='commander';radio.value=id;radio.checked=id===faction.leaders[0];
+      label.append(radio,leaderPortrait(leader),el('strong',leader.name),el('b',leader.ability),el('span',leader.description));
+      $('leaderChoices').append(label);
+    }
+  }
+  function theirs(){
+    const faction=catalog.factions[$('theirFaction').value];
+    $('opponentLeader').replaceChildren(new Option('Random leader','random'));
+    for(const id of faction?.leaders??[])$('opponentLeader').add(new Option(catalog.leaders[id].name,id));
+    $('theirRule').textContent=faction?faction.passive+' — '+faction.description:'Claire’s faction and leader will be drawn at match start.';
+  }
+  $('yourFaction').onchange=yours;$('theirFaction').onchange=theirs;
+  $('opponentLeader').onchange=()=>{const faction=catalog.factions[$('theirFaction').value];$('theirRule').textContent=[faction?.description,catalog.leaders[$('opponentLeader').value]?.description].filter(Boolean).join(' ');};
+  yours();theirs();
   const saved=sessionStorage.getItem('claireMatch');
   if(saved)await run('/api/state',{id:saved});
   if(!state)$('setup').showModal();

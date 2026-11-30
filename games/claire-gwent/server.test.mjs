@@ -115,6 +115,16 @@ test('a unified opening publishes one move and dialogue and exports only public 
   const bonus=journal.find(e=>e.kind==='faction-draw');
   assert.equal(bonus.side,'you');assert.equal(bonus.count,1);assert.equal(bonus.ability,'Momentum');
   assert.deepEqual(Object.keys(bonus).sort(),['ability','at','count','kind','round','side']);
+  let imperial=await post('new',{factions:{you:'nilfgaard',claire:'nilfgaard'},leaders:{you:'spymaster',claire:'general'}});
+  const imperialStep=async(route,body={})=>{imperial=await post(route,{id:imperial.id,version:imperial.version,...body});};
+  await imperialStep('mulligan',{ids:[]});await imperialStep('claire');
+  if(imperial.turn==='claire')await imperialStep('claire');
+  await imperialStep('play',{move:'leader'});
+  assert.equal(imperial.players.you.intel.length,3);assert.equal(imperial.players.claire.intel,undefined);
+  const imperialLog=await post('transcript',{id:imperial.id});
+  assert.deepEqual(imperialLog.events[0].factions,{you:'nilfgaard',claire:'nilfgaard'});
+  assert.ok(imperialLog.events.find(e=>e.kind==='move' && e.label==='Privileged Information').salience.signals.includes('leader activation'));
+  assert.doesNotMatch(JSON.stringify(imperialLog),/"intel"|"hand"|"deck"/);
   const classic=await post('new',{mode:'classic',leaders:{you:'siegemaster',claire:'magister'}});
   const ended=await post('concede',{id:classic.id,version:0});
   assert.equal(ended.phase,'finished');

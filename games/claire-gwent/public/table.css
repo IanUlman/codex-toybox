@@ -83,3 +83,7 @@ aside{background:linear-gradient(130deg,#283b48,#172630)}.side.active .boardhead
 #leaderDetails button{margin:4px}
 @media(max-width:800px){#board{height:540px}.boardhead{column-gap:5px}.leaderRail{min-height:32px}.leaderChoice{font-size:13px}#leaderChoices{gap:4px}}
 @media(max-width:520px){#leaderChoices{grid-template-columns:1fr}.leaderChoice{grid-template-columns:78px 1fr}.leaderChoice img{grid-row:span 3}.leaderChoice input{top:5px;left:5px}}
+.side[data-faction="Nilfgaard"] .boardhead{background:linear-gradient(110deg,#201e26,#403331,#22212b);border-color:#ceac70}
+.side[data-faction="Nilfgaard"] .factionName::before{content:'☀ ';color:#f2ca77}
+.card .individualArt::before,.individualArt.targetThumb::before,.individualArt.pileTile{background:var(--portrait) center/cover}
+.suppressed{position:absolute;right:1px;bottom:25%;background:#582337;color:white;font:bold 13px system-ui;padding:1px 4px}
