@@ -18,6 +18,7 @@
 <button id="export" disabled>Download transcript</button></aside>
 </main>
 <dialog id="inspect"><button class="close" aria-label="Close inspection">×</button><div id="inspection"></div></dialog>
+<dialog id="pileDialog" aria-labelledby="pileTitle"><button class="close" aria-label="Close discard pile">×</button><h2 id="pileTitle"></h2><ul id="discardList"></ul></dialog>
 <dialog id="setup"><h2>New match</h2><label for="drawMode">Between-round draws</label><select id="drawMode"><option value="variant">Claire Variant · Draw two each</option><option value="classic">Classic · No extra draws</option></select><p>Starting a match replaces the current table. Export it first to keep the transcript.</p><button id="start">Start match</button><button class="close">Cancel</button></dialog>
 <dialog id="ending"><div class="endingMark">✥</div><h2 id="verdict"></h2><p id="results"></p><button id="finalExport">Download complete transcript</button><button class="close">Return to table</button></dialog>
 <script src="table.js" defer></script></body></html>

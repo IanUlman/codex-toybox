@@ -117,6 +117,21 @@ function choosePlay(c){
   if(options.some(a=>a.target))inspect(c,true);
   else if(options.length===1)play(options[0].id);
 }
+function showDiscard(owner,cards){
+  $('pileTitle').textContent=owner+' · Discard pile';
+  const list=$('discardList');
+  list.replaceChildren();
+  if(!cards.length)list.append(el('li','No discarded cards.'));
+  for(const c of [...cards].reverse()){
+    const entry=el('li');
+    const thumb=art(c);thumb.classList.add('targetThumb');
+    entry.append(thumb,el('strong',c.name),el('small',[
+      c.row, c.kind==='unit'?c.power+' strength':'Special', abilities[c.ability]?.[1]
+    ].filter(Boolean).join(' · ')));
+    list.append(entry);
+  }
+  $('pileDialog').showModal();
+}
 function side(id){
   const p=state.players[id], active=state.phase==='play'&&state.turn===id;
   const section=el('section',null,'side'+(active?' active':''));
@@ -126,8 +141,20 @@ function side(id){
   score.setAttribute('aria-label','Total strength '+p.scores.total);
   const gems=el('span','◆'.repeat(p.gems)+'◇'.repeat(2-p.gems),'gems');
   gems.title=p.gems+' gems remaining';gems.setAttribute('aria-label',gems.title);
-  head.append(el('span',null,'art back'),el('h3',id==='you'?'Ian':'Claire'),gems,
-    el('small',p.handCount+' hand · '+p.deckCount+' deck'),el('small',wins+(wins===1?' win':' wins'),'wins'),el('span',p.passed?'Passed':active?'To play':'','badge'),score);
+  const owner=id==='you'?'Ian':'Claire';
+  const deck=el('span',null,'pile');
+  deck.append(el('span',null,'art back'),el('span','Deck '+p.deckCount));
+  const discard=el('button',null,'pile discard');
+  const top=p.discard.at(-1);
+  const tile=top?art(top):el('span',null,'emptyPile');
+  tile.classList.add('pileTile');
+  discard.append(tile,el('span','Discard '+p.discard.length));
+  discard.setAttribute('aria-label',owner+' discard pile, '+p.discard.length+' cards. Inspect');
+  discard.setAttribute('aria-haspopup','dialog');
+  discard.onclick=()=>showDiscard(owner,p.discard);
+  head.append(el('h3',owner),gems,el('small',wins+(wins===1?' win':' wins'),'wins'),
+    el('strong','Hand '+p.handCount,'handStat'),deck,discard,
+    el('span',p.passed?'Passed':active?(id==='you'?'Your turn':'Claire’s turn'):'','badge'),score);
   section.append(head);
   for(const row of id==='you'?rows:[...rows].reverse()){
     const wet=state.weather.includes(row),horn=p.horns.includes(row);
