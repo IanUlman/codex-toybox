@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto';
 
-export const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
+export const model = process.env.OPENAI_MODEL || 'gpt-6.2-sol';
+
+export function generationSettings(name, configured = process.env.OPENAI_REASONING_EFFORT) {
+  const reasoningModel = /^(gpt-[56](?:[.-]|$)|o[134](?:-|$))/i.test(name);
+  const effort = configured || (reasoningModel ? 'medium' : 'omit');
+  if (!['omit','low','medium','high'].includes(effort)) {
+    throw Error('Set OPENAI_REASONING_EFFORT to low, medium, high or omit.');
+  }
+  return { max_output_tokens: 8192,
+    ...(reasoningModel && effort !== 'omit' ? {reasoning: {effort}} : {}) };
+}
 
 function safeToken(value) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_.:-]{1,160}$/.test(value) ||
@@ -28,7 +38,7 @@ function networkCodes(error, found = new Set()) {
   return found;
 }
 
-export async function apiRequest(type, payload, timeoutMs = 60000) {
+export async function apiRequest(type, payload, timeoutMs = payload ? 180000 : 60000) {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw Error('Set OPENAI_API_KEY on the server.');
   const clientId = randomUUID();
@@ -46,7 +56,7 @@ export async function apiRequest(type, payload, timeoutMs = 60000) {
       method: payload ? 'POST' : 'GET', redirect: 'error', signal,
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json',
         'X-Client-Request-Id': clientId },
-      body: payload ? JSON.stringify(payload) : undefined
+      body: payload ? JSON.stringify({ ...generationSettings(model), ...payload }) : undefined
     });
     status = response.status;
     requestId = safeToken(response.headers.get('x-request-id'));

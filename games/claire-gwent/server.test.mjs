@@ -30,3 +30,46 @@ test('failed model calls preserve the pending chat and turn for retry', async t 
   assert.deepEqual((await turn.json()).state, redraw);
   assert.equal((await post('new', {}, { Origin: 'https://unrelated.example' })).status, 403);
 });
+
+test('a unified opening publishes one move and dialogue and exports only public fields', async t => {
+  const fixture = `
+    globalThis.fetch = async (_url, options) => {
+      const request = JSON.parse(options.body);
+      const input = JSON.parse(request.input);
+      if (input.mode !== 'mulligan') throw Error('Unexpected additional request');
+      return Response.json({output:[{content:[{type:'output_text', text:JSON.stringify({
+        redraw:[], chat:'I shall keep these.', plan:'protect_synergy'
+      })}]}], usage:{input_tokens:100,output_tokens:20,total_tokens:120}});
+    };`;
+  const server = spawn(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(fixture),
+    fileURLToPath(new URL('server.mjs', import.meta.url))], {
+    env:{...process.env, PORT:'0', OPENAI_API_KEY:'test-credential'}, stdio:['ignore','pipe','pipe']
+  });
+  t.after(() => server.kill());
+  let diagnostics = '';
+  server.stderr.on('data', bytes => diagnostics += bytes);
+  const [banner] = await once(server.stdout,'data');
+  const base = banner.toString().trim().split(' ').at(-1);
+  const post = async (route, body) => {
+    const response = await fetch(base + '/api/' + route, {method:'POST',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    assert.equal(response.status,200);
+    return response.json();
+  };
+  const initial = await post('new',{});
+  const human = await post('mulligan',{id:initial.id,version:0,ids:[]});
+  const state = await post('claire',{id:initial.id,version:human.version});
+  assert.equal(state.players.claire.hand,undefined);
+  assert.equal(state.chat.at(-1).text,'I shall keep these.');
+  const transcript = await post('transcript',{id:initial.id});
+  assert.deepEqual(transcript.events.map(e => e.kind),['start','redraw','api','redraw','dialogue']);
+  const usage = transcript.events[2];
+  assert.equal(usage.usage.total_tokens,120);
+  assert.ok(usage.elapsedMs >= 0);
+  assert.equal(transcript.events[3].actor,'Claire');
+  for (const publicText of [JSON.stringify(transcript), diagnostics]) {
+    assert.ok(!publicText.includes(initial.id));
+    assert.doesNotMatch(publicText,/protect_synergy|test-credential|"(?:deck|hand|redraw)"\s*:/);
+  }
+  assert.ok(!JSON.stringify(state).includes('protect_synergy'));
+});

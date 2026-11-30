@@ -7,7 +7,7 @@ if errorlevel 1 goto :needNode
 
 set "entry=server.mjs"
 if /i "%~1"=="diagnose" set "entry=diagnose.mjs"
-powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; if ([string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY)) { $secret = Read-Host 'OpenAI API key (hidden)' -AsSecureString; try { $env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $secret).Password } finally { $secret.Dispose() } }; if ([string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY)) { throw 'An OpenAI API key is required.' }; node.exe ./%entry%; exit $LASTEXITCODE"
+powershell.exe -NoProfile -Command "$ErrorActionPreference = 'Stop'; if ([string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY)) { $secret = Read-Host 'OpenAI API key (hidden)' -AsSecureString; try { $env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $secret).Password } finally { $secret.Dispose() } }; if ($env:OPENAI_API_KEY -cnotmatch '\Ask-[A-Za-z0-9_-]{40,}\z') { throw 'Key format looks incomplete. Copy the full API secret without quotes or spaces and rerun.' }; node.exe ./%entry%; exit $LASTEXITCODE"
 set "result=%errorlevel%"
 if not "%result%"=="0" pause
 popd
