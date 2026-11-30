@@ -1,3 +1,3 @@
 @echo off
-call "%~dp0Play.cmd" diagnose
-if not errorlevel 1 pause
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Launcher.ps1" Diagnose
+pause

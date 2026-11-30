@@ -34,7 +34,7 @@ function redraw(g, side, ids) {
 function reply(res,status,data){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 async function body(req){let s='';for await(const c of req){s+=c;if(s.length>20000)throw Error('Request too large');}return JSON.parse(s||'{}');}
 function snapshot(g){return {...view(g,'you'),apiConfigured:!!key,model};}
-const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(await readFile(new URL('index.html',dir)));}if(req.method!=='POST'||!url.pathname.startsWith('/api/'))return reply(res,404,{error:'Not found'});const host=req.headers.host;
+const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/health')return reply(res,200,{app:'claire-gwent'});if(req.method==='GET'&&url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(await readFile(new URL('index.html',dir)));}if(req.method!=='POST'||!url.pathname.startsWith('/api/'))return reply(res,404,{error:'Not found'});const host=req.headers.host;
 if(!['127.0.0.1','localhost',process.env.PUBLIC_HOST].filter(Boolean).includes(host?.split(':')[0]) ||
    (req.headers.origin && new URL(req.headers.origin).host!==host) ||
    req.headers['content-type']?.split(';')[0]!=='application/json')

@@ -12,6 +12,9 @@ test('failed model calls preserve the pending chat and turn for retry', async t 
   t.after(() => server.kill());
   const [banner] = await once(server.stdout, 'data');
   const base = banner.toString().trim().split(' ').at(-1);
+  const health = await fetch(base + '/health');
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), {app:'claire-gwent'});
   const post = (route, data, headers) => fetch(base + '/api/' + route, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },

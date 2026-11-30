@@ -5,9 +5,21 @@ A local browser card game inspired by the original Witcher III minigame. Uses or
 ## Run on Windows
 
 1. Install [Node.js LTS for Windows](https://nodejs.org/en/download) version 22 or newer.
-2. Download the [prototype branch ZIP](https://github.com/IanUlman/codex-toybox/archive/refs/heads/claire-gwent-prototype.zip). In File Explorer, right-click it, choose **Extract All**, and select your Desktop.
-3. Open the extracted repository folder, then **games → claire-gwent**. Double-click **Play.cmd**. It uses an existing `OPENAI_API_KEY` or prompts privately for one. A prompted key is held only for this run.
-4. Leave the launcher open and visit the local address it prints (normally http://127.0.0.1:8787/). Press Ctrl+C in the launcher when finished.
+2. Open **Windows PowerShell** and paste the following two lines. They download the installer from the development branch and run it for your Windows account.
+
+```powershell
+Invoke-WebRequest 'https://raw.githubusercontent.com/IanUlman/codex-toybox/claire-gwent-prototype/games/claire-gwent/Setup.ps1' -UseBasicParsing -OutFile "$env:TEMP\ClaireGwentSetup.ps1" -ErrorAction Stop
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\ClaireGwentSetup.ps1"
+```
+
+3. Double-click **Gwent Against Claire** on your desktop. Enter your API key at the masked prompt and answer **Y** to remember it or press Enter to use it just this time. The launcher opens your default browser after the loopback server responds. Keep its terminal open while playing. Opening the shortcut again reuses the running server on the configured port. Refresh the original browser tab to resume that tab's match.
+4. Open **Gwent Against Claire Tools** for diagnostics, updating, rollback, or replacing/forgetting the saved key. Restart the server after changing its key. An existing process environment variable `OPENAI_API_KEY` takes precedence over a saved key. Forgetting removes the DPAPI file; manage any independently configured environment variable separately.
+
+The installer places versioned game files under `%LOCALAPPDATA%\Programs\ClaireGwent`. **Tools → U** checks the branch commit before fetching game files, verifies each against its Git blob hash, runs the game tests in staging, then switches the active version. Interrupted downloads and failed tests leave the active version selected. **Tools → B** selects the previous release. An open match continues using its running server until you close it. Export its transcript before restarting.
+
+User data belongs under `%LOCALAPPDATA%\ClaireGwentData`. Remembered keys use Windows current-user DPAPI there. Keep settings in your usual user environment and exported transcripts in Downloads or another personal folder. The installer only manages application files and shortcuts. The data directory is available for future persistent memory. Match state currently lives in RAM.
+
+**Windows verification:** On a Windows desktop, verify the first-run prompt, remembered-key retrieval after restart, replace/forget, both desktop shortcuts, automatic browser opening, and two simultaneous launches. Test an update and rollback with an exported transcript retained. Native DPAPI, Explorer and shortcut behavior require Windows.
 
 Set `OPENAI_MODEL` to override the default `gpt-6.2-sol` if desired. The default requests medium reasoning. Set `OPENAI_REASONING_EFFORT` to `low`, `medium`, `high` or `omit`. GPT-5/6 and o1/o3/o4 model families receive the effort setting; other models omit it. Use `omit` for a variant that rejects reasoning settings. Model availability depends on your API project. Generation allows 8,192 output tokens including reasoning. The OpenAI API account and its usage billing are separate from ChatGPT subscription access. Create/manage keys at https://platform.openai.com/api-keys. Keep the key private; use a dedicated project key and appropriate usage limits. Do not commit keys or place them in frontend code. The local server binds only to loopback. The match data and chat are sent to the API for Claire's decision; the API request uses `store:false`. ChatGPT account memory and prior conversation history are not automatically available to this API opponent. The supplied persona is a starting approximation of Claire.
 
@@ -39,7 +51,7 @@ From the repository root run `node --test` and `python3 scripts/check.py`. A mis
 
 ## Diagnose a stalled API call on Windows
 
-Double-click **Diagnose.cmd** in the same folder as **Play.cmd**. If you set `OPENAI_MODEL` or your key in a particular PowerShell window, run `.\Diagnose.cmd` from that window so both launchers inherit the same settings. The diagnostic reuses the masked key prompt. It first requests the model list, then makes one small billable Responses API generation with the configured model. A restricted key may allow generation while denying model listing.
+Open **Gwent Against Claire Tools** and enter **D**, or double-click **Diagnose.cmd** in the same folder as **Play.cmd**. If you set `OPENAI_MODEL` or your key in a particular PowerShell window, run `.\Diagnose.cmd` from that window so both launchers inherit the same settings. The diagnostic reuses the masked key prompt. It first requests the model list, then makes one small billable Responses API generation with the configured model. A restricted key may allow generation while denying model listing.
 
 Both launchers print JSON diagnostic lines. Match the start, headers and completion/failure by `clientId`. The client ID is sent to OpenAI and can be used for support even when the server receives no request ID. The game labels unified opening and move requests separately from standalone chat.
 
