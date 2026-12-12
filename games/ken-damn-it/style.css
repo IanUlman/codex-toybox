@@ -160,3 +160,8 @@ dd { margin: 0 }
   .stats { padding-left: 8px }
   .stats b { font-size: 13px }
 }
+/* Keep bindings visible in short desktop windows and on keyboard tablets. */
+@media (pointer:fine) and (max-width:950px), (pointer:fine) and (max-height:560px), (pointer:fine) and (orientation:portrait) {
+  .pair button span { display: inline }
+  .pair button em { display: none }
+}

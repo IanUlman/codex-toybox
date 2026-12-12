@@ -35,6 +35,7 @@ void main(){
 }`
 const fragment = `#version 300 es
 precision highp float;
+precision highp int;
 in vec3 p,n,uv;
 uniform int kind;
 uniform vec3 ball,joint,grip,viewDir;
@@ -190,7 +191,8 @@ function ballMesh() {
 // the loop readable when the anchor passes directly above or below the ball.
 function cord(s) {
   const span=sub(s.ball,s.anchor), size=length(span)
-  const bow=unit([.32,-1,.22])
+  const rise=Math.max(0,Math.min(1,span[1]/.12))
+  const bow=unit([.36-.91*rise,-1,-.37-.68*rise])
   const at=(t,d)=>add(add(s.anchor,scale(span,t)),scale(bow,4*t*(1-t)*d))
   let lo=0,hi=s.taut?0:T.string
   for (let i=0;i<9 && hi>0;i++) {

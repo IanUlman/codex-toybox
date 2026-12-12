@@ -3,7 +3,7 @@
 export const tuning = {
   hz: 240, gravity: 5.2, radius: .03, mass: .074, string: .255,
   cross: .045, eye: [-.055, .034, -.019],
-  height: { start: -.05, min: -.142, max: .142, acceleration: 26, drag: 5.9, limit: 2.12 },
+  height: { start: -.05, min: -.125, max: .102, acceleration: 26, drag: 5.9, limit: 2.12 },
   tilt: { start: .32, min: -2.75, max: 2.75, acceleration: 46, drag: 7.5, limit: 6.5 },
   spin: { start: .65, acceleration: 60, drag: 8, limit: 8 },
   friction: .42, restitution: .24, rolling: .038, air: .12, angularDrag: .55,
@@ -74,22 +74,29 @@ export function initial() {
   }
 }
 
-function drive(x,v,input,axis,h) {
-  v=clamp(v+(input*axis.acceleration-axis.drag*v)*h,-axis.limit,axis.limit)
-  x+=v*h
+function drive(x,v,input,axis) {
+  v=clamp(v+(input*axis.acceleration-axis.drag*v)*dt,-axis.limit,axis.limit)
+  x+=v*dt
   if (x<axis.min) return [axis.min,0]
   if (x>axis.max) return [axis.max,0]
   return [x,v]
 }
-function grip(s,controls,h) {
+function grip(s,controls,steps) {
+  // Integrate each axis once per fixed tick. Collision refinements must not
+  // change the grip trajectory when the ball or another axis moves faster.
   const prev=s.height, angle=s.tilt, spin=s.spin
-  ;[s.height,s.rise]=drive(prev,s.rise,controls[0],T.height,h)
-  ;[s.tilt,s.pitch]=drive(angle,s.pitch,controls[1],T.tilt,h)
-  ;[s.spin,s.turn]=drive(spin,s.turn,controls[2],T.spin,h)
-  s.ken=pose(s.height,s.tilt,s.spin)
-  s.anchor=world(s.ken,T.eye)
-  s.velocity=[0,(s.height-prev)/h,0]
-  s.omega=add([0,0,(s.tilt-angle)/h],scale(s.ken.axes[1],(spin-s.spin)/h))
+  ;[s.height,s.rise]=drive(prev,s.rise,controls[0],T.height)
+  ;[s.tilt,s.pitch]=drive(angle,s.pitch,controls[1],T.tilt)
+  ;[s.spin,s.turn]=drive(spin,s.turn,controls[2],T.spin)
+  const dy=s.height-prev, da=s.tilt-angle, db=s.spin-spin
+  s.velocity=[0,dy/dt,0]
+  for(let i=1;i<=steps;i++){
+    const t=i/steps
+    s.ken=pose(prev+dy*t,angle+da*t,spin+db*t)
+    s.anchor=world(s.ken,T.eye)
+    s.omega=add([0,0,da/dt],scale(s.ken.axes[1],-db/dt))
+    advance(s,dt/steps)
+  }
 }
 const movingAt = (s,p) => add(s.velocity,cross(s.omega,sub(p,s.ken.p)))
 
@@ -164,8 +171,7 @@ function orient(s,h) {
   s.attitude=[a,cross(c,a),c]
 }
 
-function advance(s,controls,h) {
-  grip(s,controls,h)
+function advance(s,h) {
   s.v=scale(s.v,1-T.air*h)
   s.v[1]-=T.gravity*h
   s.w=scale(s.w,1-T.angularDrag*h)
@@ -187,7 +193,7 @@ export function step(s,controls=[0,0,0]) {
   s.hit=s.tug=0
   const travel=(length(s.v)+Math.abs(s.rise)+.12*(Math.abs(s.pitch)+Math.abs(s.turn)))*dt
   const steps=Math.max(1,Math.ceil(travel/(T.radius*.16)))
-  for (let i=0;i<steps;i++) advance(s,controls,dt/steps)
+  grip(s,controls,steps)
   s.ticks++
   const p=local(s.ken,s.ball), big=parts[0]
   const seated=s.supported && p[0]>big.end && p[0]<big.end+T.radius &&
