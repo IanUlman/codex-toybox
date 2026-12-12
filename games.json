@@ -10,5 +10,11 @@
     "title": "Tactics Against Claire",
     "description": "Command three units in a turn-based duel against Claire in a separate ChatGPT conversation.",
     "emoji": "♞"
+  },
+  {
+    "slug": "ken-damn-it",
+    "title": "KEN DAMN IT!",
+    "description": "The world's most unnecessarily difficult kendama simulator. One wooden ball. Three seconds of glory.",
+    "emoji": "🔴"
   }
 ]

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7ecd3">
+  <title>KEN DAMN IT! · Toybox</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="house" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q6 7 0 14"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><path d="M7.7 8c.6-6 10-5.4 9 .5-.4 2.6-4.7 3.1-4.7 6"/><circle cx="12" cy="19.2" r=".6"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></symbol>
+    <symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="medal" viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="m8 14-2 8 6-3 6 3-2-8"/></symbol>
+    <symbol id="cup" viewBox="0 0 24 24"><path d="M6 4h12c0 8-1 11-6 11S6 12 6 4Zm6 11v5m-4 1h8M6 6H2q0 6 5 6m11-6h4q0 6-5 6"/></symbol>
+    <symbol id="height" viewBox="0 0 24 24"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></symbol>
+    <symbol id="tilt" viewBox="0 0 24 24"><path d="m5 20 9-13M4 12q6-12 17-5m-6 1 6-1-2-5"/></symbol>
+    <symbol id="spin" viewBox="0 0 24 24"><path d="M12 2v20M8 7c-11 2-8 10 4 10 9 0 13-8 4-10m1-3-2 3 3 3"/></symbol>
+  </svg>
+  <main>
+    <header>
+      <h1><img src="title.svg" alt="KEN DAMN IT!"></h1>
+      <p>The world's most unnecessarily difficult kendama simulator.</p>
+    </header>
+    <nav>
+      <a class="utility" href="../../" aria-label="Back to Toybox"><svg><use href="#house"/></svg><span>Toybox</span></a>
+      <button class="utility" id="sound" aria-pressed="true" aria-label="Sound" title="Toggle sound"><svg viewBox="0 0 24 24"><use href="#speaker"/><path class="cut" d="m16 9 6 6m0-6-6 6"/></svg></button>
+      <button class="utility" id="info" aria-label="How to play" title="How to play"><svg><use href="#help"/></svg></button>
+    </nav>
+    <section class="paper" aria-label="Challenge and records">
+      <div class="goal">
+        <div class="eyebrow"><i></i>Challenge</div>
+        <h2>Big cup</h2>
+        <p>Balance the ball for <b>3 seconds.</b></p>
+        <div class="meter"><div id="fill"></div></div>
+        <div class="balance"><strong id="hold">0.00</strong> / 3.00 s</div>
+      </div>
+      <div class="stats">
+        <div><span><svg><use href="#reset"/></svg>Attempt</span><b id="attempt">1</b></div>
+        <div><span><svg><use href="#time"/></svg>Time</span><b id="time">0:00</b></div>
+        <div><span><svg><use href="#medal"/></svg>Best hold</span><b id="best">0.00 s</b></div>
+        <div><span><svg><use href="#cup"/></svg>Catches</span><b id="catches">0</b></div>
+      </div>
+    </section>
+    <div id="stage">
+      <div id="shadow"></div>
+      <canvas aria-label="Three-dimensional kendama with a red ball. Catch it in the large cup with the red band."></canvas>
+    </div>
+    <output id="message" aria-live="polite"></output>
+    <div class="controls" aria-label="Controls">
+      <div class="pair">
+        <button data-key="q" aria-label="Height up"><span>Q</span><em>↑</em></button>
+        <button data-key="a" aria-label="Height down"><span>A</span><em>↓</em></button>
+        <label><svg><use href="#height"/></svg>Height</label>
+      </div>
+      <div class="pair">
+        <button data-key="w" aria-label="Tilt forward"><span>W</span><em>↶</em></button>
+        <button data-key="s" aria-label="Tilt backward"><span>S</span><em>↷</em></button>
+        <label><svg><use href="#tilt"/></svg>Tilt</label>
+      </div>
+      <div class="pair">
+        <button data-key="e" aria-label="Spin clockwise"><span>E</span><em>↻</em></button>
+        <button data-key="d" aria-label="Spin counterclockwise"><span>D</span><em>↺</em></button>
+        <label><svg><use href="#spin"/></svg>Spin</label>
+      </div>
+      <button id="restart" aria-label="Reset attempt"><svg><use href="#reset"/></svg>Reset <kbd>R</kbd></button>
+    </div>
+    <div id="hint">Hold to accelerate <span>·</span> Release to coast</div>
+  </main>
+  <dialog>
+    <form method="dialog"><button class="utility" aria-label="Close">×</button></form>
+    <div class="eyebrow"><i></i>How to play</div>
+    <h2>It is a wooden ball.</h2>
+    <p>Catch it in the large cup marked with a red band. Keep it there for three continuous seconds.</p>
+    <dl>
+      <dt>Q / A</dt><dd>Raise / lower</dd>
+      <dt>W / S</dt><dd>Tilt forward / backward</dd>
+      <dt>E / D</dt><dd>Spin clockwise / counterclockwise</dd>
+      <dt>R</dt><dd>Reset attempt</dd>
+    </dl>
+    <p>Hold a key or touch a control to accelerate. Release to coast. Press the opposite direction to brake. All three pairs work together.</p>
+    <p>On a phone, try landscape and use multiple fingers.</p>
+  </dialog>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

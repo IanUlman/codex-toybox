@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 474 96" role="img" aria-label="KEN DAMN IT!">
+  <defs>
+    <filter id="ink" x="-5%" y="-10%" width="110%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency=".12 .38" numOctaves="3" result="rough"/>
+      <feDisplacementMap in="SourceGraphic" in2="rough" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <g filter="url(#ink)" transform="translate(13 13) skewY(-1.2) skewX(-8)" fill="#29211b" fill-rule="evenodd">
+    <path d="M0 0L15 -2 14 22 31 -2 46 2 25 28 45 59 29 63 14 38 13 62 -1 60Z"/>
+    <path d="M47 3L82 0 80 12 61 15 61 24 78 23 76 34 61 36 60 49 82 47 81 59 47 62Z"/>
+    <path id="n" d="M86 1L99 -1 116 33 113 0 126 2 128 60 114 62 98 29 99 60 85 62Z"/>
+    <path d="M148 3Q190 -5 190 28Q191 60 148 63ZM162 15L162 48Q177 44 176 27Q176 13 162 15"/>
+    <path d="M186 62L203 0 221 1 234 61 219 63 217 50 203 51 200 63ZM205 39L215 38 211 16Z"/>
+    <path d="M237 60L239 3 255 1 266 28 277 0 292 2 295 61 280 62 279 30 269 52 263 53 252 30 251 62Z"/>
+    <use href="#n" x="215" transform="translate(0 1)"/>
+    <path d="M359 3L372 1 373 62 358 61Z"/>
+    <path transform="translate(-4)" d="M384 2L425 0 426 13 411 14 412 61 397 63 398 14 383 15Z"/>
+    <g fill="#bc3924">
+      <path d="M435 -2L454 0 444 42 433 44Z"/>
+      <path d="M432 49L445 48 444 61 430 63 429 55Z"/>
+      <path d="M63 74Q196 62 392 73L385 75 411 78Q243 71 125 80L142 77 53 80 78 76Z"/>
+    </g>
+  </g>
+</svg>
