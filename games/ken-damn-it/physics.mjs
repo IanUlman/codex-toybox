@@ -2,10 +2,10 @@
 // also feed the renderer, including the profiles used for narrow-phase contact.
 export const tuning = {
   hz: 240, gravity: 5.2, radius: .03, mass: .074, string: .255,
-  cross: .045, eye: [-.055, .024, -.004],
-  height: { start: -.05, min: -.142, max: .142, acceleration: 26, drag: 5.9, limit: 2.13 },
+  cross: .045, eye: [-.055, .034, -.019],
+  height: { start: -.05, min: -.142, max: .142, acceleration: 26, drag: 5.9, limit: 2.12 },
   tilt: { start: .32, min: -2.75, max: 2.75, acceleration: 46, drag: 7.5, limit: 6.5 },
-  spin: { start: .75, acceleration: 60, drag: 8, limit: 8 },
+  spin: { start: .65, acceleration: 60, drag: 8, limit: 8 },
   friction: .42, restitution: .24, rolling: .038, air: .12, angularDrag: .55,
   stableSpeed: .135, target: 3
 }
@@ -30,7 +30,7 @@ function part(name, axis, sign, profile, depth=0) {
 }
 export const parts = [
   part('big', 0, 1, [[0,12.7],[16,12.4],[25,13],[34,14.7],[41,17],[47,20.5],
-    [52,24.5],[54,25.4],[61,26],[63,25.7],[64,24.7],[64,23]], .008),
+    [52,24.5],[54,25.4],[61,26],[63,25.7],[64,25.1],[64,24]], .009),
   part('small', 0,-1, [[0,12.7],[18,12.2],[29,13],[38,15.5],[45,19],[49,21.2],
     [56,21.6],[57.5,21.2],[58,20.4],[58,18.5]], .0057),
   part('base', 1,-1, [[-47,10],[-32,11],[-30,12.8],[-28,12.8],[-26,11.3],
